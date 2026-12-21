@@ -152,3 +152,34 @@ class PendingTextLoad(val totalBytes: Long) {
     var onError: ((String) -> Unit)? = null
     fun percent(): Int = LoadPolicy.percent(loadedBytes, totalBytes)
 }
+
+/**
+ * Streamed-file safety (v1.10.1): the loader's [PendingTextLoad.complete]
+ * flips on the IO thread BEFORE the final chunk is flushed into the
+ * editor, so it must never gate save/undo/share. Only
+ * [flushedComplete] — set on the UI thread after the final append is
+ * actually in the editor — means the editor holds the whole file.
+ * Until then save/save-as/share/undo/redo are blocked: a snapshot or
+ * undo stack entry taken on the prefix would drop the tail.
+ * An incomplete stream (failure after first part) may save a COPY of
+ * what is shown, never overwrite the original with the prefix.
+ */
+object StreamPolicy {
+    fun blocked(streaming: Boolean, flushedComplete: Boolean,
+                incomplete: Boolean): Boolean =
+        streaming && !flushedComplete && !incomplete
+    fun canSave(streaming: Boolean, flushedComplete: Boolean,
+                incomplete: Boolean, isNewCopy: Boolean): Boolean = when {
+        !streaming || flushedComplete -> true
+        incomplete -> isNewCopy
+        else -> false
+    }
+    fun canUndoRedo(streaming: Boolean, flushedComplete: Boolean,
+                    incomplete: Boolean): Boolean =
+        !blocked(streaming, flushedComplete, incomplete)
+    /** Draft/state snapshot may carry editor text only once the whole
+     *  file is in the editor; a prefix snapshot restores truncated. */
+    fun canSnapshotText(streaming: Boolean, flushedComplete: Boolean,
+                        incomplete: Boolean): Boolean =
+        !streaming || flushedComplete
+}

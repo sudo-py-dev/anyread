@@ -11,11 +11,16 @@ import java.nio.charset.CodingErrorAction
  * tests, not by hope. UI files only wire these rules to views.
  */
 
-/** Position-independent text fingerprint: length + two mixes.
- *  Maintained incrementally in O(changed chars) per keystroke instead
- *  of an O(n) full-text compare/copy. Collision needs length, sum and
- *  xor of mixed code units to all match — negligible for dirty state. */
-data class Fingerprint(val length: Int, val sum: Long, val xor: Long) {
+/** Order-sensitive text fingerprint (v1.10.1): length + multiset
+ *  mixes + adjacent-pair and triple mixes. The old position-
+ *  independent fingerprint could not see a pure reorder (same
+ *  characters, new order), so cut/paste reordering skipped the
+ *  unsaved-changes warning. Pair/triple mixes change whenever
+ *  adjacency changes, and DirtyTracker additionally keeps the exact
+ *  baseline text (bounded) for an exact compare on leave/share.
+ *  Maintained incrementally in O(changed chars) per keystroke. */
+data class Fingerprint(val length: Int, val sum: Long, val xor: Long,
+                       val pair: Long = 0L, val triple: Long = 0L) {
     companion object {
         fun mix(c: Char): Long {
             var x = c.code.toLong() - 7046029254386353131L // splitmix64 gamma
@@ -23,10 +28,25 @@ data class Fingerprint(val length: Int, val sum: Long, val xor: Long) {
             x = (x xor (x ushr 27)) * -7723592293110705685L
             return x xor (x ushr 31)
         }
+        fun mixPair(a: Char, b: Char): Long =
+            mix(a) * 1000003L + mix(b) * 9176L + 2685821657736338717L
+        fun mixTriple(a: Char, b: Char, c: Char): Long =
+            mix(a) * 1000033L + mix(b) * 9176L + mix(c) * 131L -
+                7046029254386353131L
+        /** Pair+triple contribution of one window of text. */
+        fun windowOrder(text: CharSequence): Pair<Long, Long> {
+            var pair = 0L; var triple = 0L
+            for (i in 0 until text.length - 1)
+                pair += mixPair(text[i], text[i + 1])
+            for (i in 0 until text.length - 2)
+                triple += mixTriple(text[i], text[i + 1], text[i + 2])
+            return pair to triple
+        }
         fun of(text: CharSequence): Fingerprint {
             var sum = 0L; var xor = 0L
             for (i in text.indices) { val m = mix(text[i]); sum += m; xor = xor xor m }
-            return Fingerprint(text.length, sum, xor)
+            val (pair, triple) = windowOrder(text)
+            return Fingerprint(text.length, sum, xor, pair, triple)
         }
     }
 }
@@ -40,55 +60,196 @@ class DirtyTracker {
     /** Restored dirty buffer whose original is unknown: force dirty
      *  until the next successful save sets a real baseline. */
     var forceDirty = false
+    // Exact baseline for the leave/share compare, bounded: a
+    // reference to the loaded/saved string (no copy) or, while
+    // streaming, an append-built copy only while it stays small.
+    private var baselineText: String? = ""
+    private var baselineBuilder: StringBuilder? = null
+    private var currentTail = ""   // last <=64 chars of current
+    private var baselineTail = ""  // last <=2 chars of baseline
+
+    companion object { const val MAX_EXACT_BASELINE_CHARS = 4_000_000 }
+
+    private fun tailOf(text: CharSequence): String =
+        text.subSequence(maxOf(0, text.length - 64), text.length).toString()
 
     fun reset(text: CharSequence) {
         baseline = Fingerprint.of(text); current = baseline; forceDirty = false
+        baselineText = if (text.length <= MAX_EXACT_BASELINE_CHARS)
+            text.toString() else null
+        baselineBuilder = null
+        currentTail = tailOf(text); baselineTail = tailOf(text).takeLast(2)
     }
     /** Full recompute (setText / undo / redo): O(n), once per action. */
-    fun setCurrent(text: CharSequence) { current = Fingerprint.of(text) }
-    fun addSegment(seg: CharSequence) {
-        var sum = current.sum; var xor = current.xor
-        for (i in seg.indices) { val m = Fingerprint.mix(seg[i]); sum += m; xor = xor xor m }
-        current = Fingerprint(current.length + seg.length, sum, xor)
+    fun setCurrent(text: CharSequence) {
+        current = Fingerprint.of(text); currentTail = tailOf(text)
     }
-    fun removeSegment(seg: CharSequence) {
+
+    /**
+     * One edit: [removed] replaced by [inserted] at some position.
+     * [before]/[after] are up to 2 chars of context on each side of
+     * the replaced region (from the TextWatcher), so pair/triple
+     * order mixes update exactly across the boundaries. A pure
+     * reorder (cut/paste, drag) therefore registers dirty.
+     * [newTail], when given, is the editor's new last <=64 chars.
+     */
+    fun edit(removed: CharSequence, inserted: CharSequence,
+             before: CharSequence = "", after: CharSequence = "",
+             newTail: String? = null) {
         var sum = current.sum; var xor = current.xor
-        for (i in seg.indices) { val m = Fingerprint.mix(seg[i]); sum -= m; xor = xor xor m }
-        current = Fingerprint(current.length - seg.length, sum, xor)
+        for (i in removed.indices) {
+            val m = Fingerprint.mix(removed[i]); sum -= m; xor = xor xor m
+        }
+        for (i in inserted.indices) {
+            val m = Fingerprint.mix(inserted[i]); sum += m; xor = xor xor m
+        }
+        val oldWindow = StringBuilder().append(before).append(removed)
+            .append(after).toString()
+        val newWindow = StringBuilder().append(before).append(inserted)
+            .append(after).toString()
+        val (oldPair, oldTriple) = Fingerprint.windowOrder(oldWindow)
+        val (newPair, newTriple) = Fingerprint.windowOrder(newWindow)
+        current = Fingerprint(
+            current.length - removed.length + inserted.length, sum, xor,
+            current.pair - oldPair + newPair,
+            current.triple - oldTriple + newTriple)
+        if (newTail != null) currentTail = newTail
+    }
+
+    /** Append at the end (streamed chunk joining the editor). */
+    fun addSegment(seg: CharSequence) {
+        edit("", seg, before = currentTail.takeLast(2))
+        currentTail = tailOf(currentTail + seg.toString())
+    }
+    /** Remove a suffix segment (legacy/test path; watcher uses edit). */
+    fun removeSegment(seg: CharSequence) {
+        val before = if (currentTail.endsWith(seg.toString()))
+            currentTail.dropLast(seg.length).takeLast(2) else ""
+        edit(seg, "", before = before)
+        if (currentTail.endsWith(seg.toString()))
+            currentTail = currentTail.dropLast(seg.length)
     }
     /** A save of [snapshot] succeeded: baseline is that snapshot. */
     fun markSaved(snapshot: CharSequence) {
         baseline = Fingerprint.of(snapshot); forceDirty = false
+        baselineText = if (snapshot.length <= MAX_EXACT_BASELINE_CHARS)
+            snapshot.toString() else null
+        baselineBuilder = null
+        baselineTail = tailOf(snapshot).takeLast(2)
     }
     /** Streaming finished: whole loaded text is the new baseline. */
     fun markLoaded(text: CharSequence) = reset(text)
-    /** A streamed chunk joins BOTH current and baseline, so edits the
-     *  user made while parts were arriving stay dirty. */
+    /** A streamed chunk joins the baseline (the editor side joins via
+     *  addSegment), so edits made while parts arrived stay dirty. */
     fun addBaselineSegment(seg: CharSequence) {
         var sum = baseline.sum; var xor = baseline.xor
-        for (i in seg.indices) { val m = Fingerprint.mix(seg[i]); sum += m; xor = xor xor m }
-        baseline = Fingerprint(baseline.length + seg.length, sum, xor)
+        for (i in seg.indices) {
+            val m = Fingerprint.mix(seg[i]); sum += m; xor = xor xor m
+        }
+        val oldWindow = baselineTail
+        val newWindow = baselineTail + seg.toString()
+        val (oldPair, oldTriple) = Fingerprint.windowOrder(oldWindow)
+        val (newPair, newTriple) = Fingerprint.windowOrder(newWindow)
+        baseline = Fingerprint(baseline.length + seg.length, sum, xor,
+            baseline.pair - oldPair + newPair,
+            baseline.triple - oldTriple + newTriple)
+        baselineTail = newWindow.takeLast(2)
+        // Keep the exact baseline while it stays bounded.
+        val exact = baselineText
+        if (exact != null) {
+            val builder = baselineBuilder ?: StringBuilder(exact)
+                .also { baselineBuilder = it }
+            if (builder.length + seg.length <= MAX_EXACT_BASELINE_CHARS) {
+                builder.append(seg); baselineText = builder.toString()
+            } else { baselineText = null; baselineBuilder = null }
+        }
     }
     val isDirty: Boolean get() = forceDirty || current != baseline
+    /** Exact dirty check for leave/share/state: compares against the
+     *  retained baseline text when available, so even a reorder that
+     *  preserved every pair/triple mix cannot skip the warning. */
+    fun isDirtyExact(currentText: CharSequence): Boolean {
+        if (forceDirty) return true
+        val exact = baselineText
+        if (exact != null) return currentText.toString() != exact
+        return current != baseline
+    }
     val length: Int get() = current.length
 }
 
 /** Save serialization: one write in flight, extras queue (latest text
- *  re-saved after), never parallel truncating writes to one URI. */
+ *  re-saved after), never parallel truncating writes to one URI.
+ *
+ *  v1.10.1: finish() RELEASES the slot and reports whether a save was
+ *  queued; the caller immediately starts that queued save, whose
+ *  request() now returns START. The old finish() kept the slot held
+ *  for the queued run, so the queued saveTo() re-queued itself and
+ *  the gate stayed locked forever — every later save blocked.
+ *  A hung provider write is abandoned after [TIMEOUT_MS]: the
+ *  generation bumps, so the stale completion is ignored (it must not
+ *  mark saved or release a newer save's slot) and later saves run. */
 class SaveGate {
     enum class Decision { START, QUEUED }
     private var inFlight = false
     private var queued = false
-    @Synchronized fun request(): Decision =
-        if (!inFlight) { inFlight = true; Decision.START }
-        else { queued = true; Decision.QUEUED }
-    /** Returns true when a queued save must run now. */
-    @Synchronized fun finish(): Boolean {
-        if (queued) { queued = false; return true } // stays inFlight
-        inFlight = false; return false
+    private var generation = 0
+    private var startedAtMs = 0L
+
+    @Synchronized fun request(
+        nowMs: Long = System.currentTimeMillis()): Decision {
+        abandonStaleLocked(nowMs)
+        return if (!inFlight) {
+            inFlight = true; startedAtMs = nowMs; generation++
+            Decision.START
+        } else { queued = true; Decision.QUEUED }
     }
-    @Synchronized fun reset() { inFlight = false; queued = false }
+    /** Token of the save that just STARTed; completion must present
+     *  it via [isCurrent] before touching gate/UI/dirty state. */
+    @Synchronized fun token(): Int = generation
+    @Synchronized fun isCurrent(token: Int): Boolean =
+        inFlight && token == generation
+    /** Release the slot. Returns true when a queued save exists and
+     *  must be started by the caller right away (its request() will
+     *  START). Also used on failure/cancel: gate and queue clear, so
+     *  Retry / Save-a-copy / any later save proceeds. */
+    @Synchronized fun finish(): Boolean {
+        val hadQueued = queued
+        queued = false; inFlight = false
+        return hadQueued
+    }
+    /** Abandon a save running past the timeout. True when abandoned:
+     *  slot+queue cleared, stale completion no longer current. */
+    @Synchronized fun abandonStale(
+        nowMs: Long = System.currentTimeMillis()): Boolean =
+        abandonStaleLocked(nowMs)
+    private fun abandonStaleLocked(nowMs: Long): Boolean {
+        if (!inFlight || nowMs - startedAtMs <= TIMEOUT_MS) return false
+        generation++; inFlight = false; queued = false
+        return true
+    }
+    @Synchronized fun reset() {
+        generation++; inFlight = false; queued = false
+    }
     val busy: Boolean @Synchronized get() = inFlight
+    val hasQueued: Boolean @Synchronized get() = queued
+
+    companion object { const val TIMEOUT_MS = 120_000L }
+}
+
+/** Internal text transport (v1.10.1): drafts/restored buffers and
+ *  shared text are ALWAYS UTF-8 inside the app, whatever encoding
+ *  the file will be saved in. The file encoding applies only at
+ *  write time (StrictEncode). Decoding UTF-8 transport bytes as
+ *  windows-1255/UTF-16 garbled restored drafts and shared text. */
+object DraftTransport {
+    const val TEXT_ENCODING = "UTF-8"
+    fun encode(text: String): ByteArray = text.toByteArray(Charsets.UTF_8)
+    fun decode(bytes: ByteArray): String =
+        String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
+    /** A stored draft tag is trusted only when it says UTF-8; legacy
+     *  drafts (no tag) were UTF-8 transport too. Never decode a
+     *  draft as the file's save encoding. */
+    fun decodeCharsetFor(tag: String?): String = TEXT_ENCODING
 }
 
 /** Post-write verification: SAF gives no atomic replace, so we write

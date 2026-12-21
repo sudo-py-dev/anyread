@@ -42,7 +42,8 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
                             restoredDirty: Boolean = false,
                             restoredCursor: Int = 0,
                             restoredPreview: Boolean = false,
-                            restoredBrandNew: Boolean = false) {
+                            restoredBrandNew: Boolean = false,
+                            bytesCharset: String? = null) {
     val state = EditorState(uri, name, result.kind, result.charset, result.bom)
     // Encoding conversion (v1.7.0): existing files keep the detected
     // encoding unless the user changed Encoding in Settings while
@@ -72,8 +73,13 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
     var webPreview: android.webkit.WebView? = null
     var blockedCount = 0
     var renderPreviewRef: () -> Unit = {}
+    // Internal transport is always UTF-8 (restored drafts, shared
+    // text): decode those bytes as UTF-8 even when the file will be
+    // SAVED in another encoding (state.charset). Decoding transport
+    // bytes as windows-1255/UTF-16 garbled them (v1.10.1).
+    val decodeCharset = bytesCharset ?: result.charset
     var text = try {
-        String(bytes, Charset.forName(result.charset)).removePrefix("\uFEFF")
+        String(bytes, Charset.forName(decodeCharset)).removePrefix("\uFEFF")
     } catch (e: Exception) {
         String(bytes, Charsets.UTF_8)
     }
@@ -108,6 +114,23 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
     var knownMtime = 0L
     var saveCompletions = 0
     var queuedSave: Triple<Uri, Boolean, String?>? = null
+    // Stream safety (v1.10.1): pending.complete flips on the IO
+    // thread before the final chunk reaches the editor, so save/
+    // undo/share gate on streamFlushedComplete (UI thread, set only
+    // after the final append is in the editor), never on complete.
+    // pending != null always means appends are still queued for the
+    // UI thread (loader passes null when the first part was EOF).
+    var streamFlushedComplete = pending == null
+    var streamIncomplete = false
+    var snapshotRunnable: Runnable? = null
+    var saveWatchdog: Runnable? = null
+    fun streamBlocked(): Boolean {
+        if (StreamPolicy.blocked(pending != null,
+                streamFlushedComplete, streamIncomplete)) {
+            toast(Strings["stillLoading"]); return true
+        }
+        return false
+    }
     if (uri != null) io.execute {
         val atOpen = saveCompletions
         val (sz, mt) = fileMeta(uri)
@@ -510,8 +533,12 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
     }
     fun updateStatus() {
         titleView?.text = bidi(state.name) + if (state.dirty) "  ●" else ""
-        undoBtn?.alpha = if (state.undoStack.isEmpty()) Tokens.Alpha.disabled else 1f
-        redoBtn?.alpha = if (state.redoStack.isEmpty()) Tokens.Alpha.disabled else 1f
+        val streamBusy = pending != null && !streamFlushedComplete &&
+            !streamIncomplete
+        undoBtn?.alpha = if (streamBusy || state.undoStack.isEmpty())
+            Tokens.Alpha.disabled else 1f
+        redoBtn?.alpha = if (streamBusy || state.redoStack.isEmpty())
+            Tokens.Alpha.disabled else 1f
         gutter.invalidate()
     }
 
@@ -575,8 +602,16 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
             }
             if (isFinal) {
                 pending.complete = true
+                // Whole file is now IN the editor: save/undo/share
+                // unblock only from here (v1.10.1 tail-drop fix).
+                streamFlushedComplete = true
                 loadingNote.visibility = View.GONE
                 state.dirty = tracker.isDirty
+                // History starts from the complete text: any prefix
+                // snapshot would truncate the tail on undo.
+                snapshotRunnable?.let { ui.removeCallbacks(it) }
+                snapshotRunnable = null
+                state.undoStack.clear(); state.redoStack.clear()
                 state.lastSnapshot = if (edit.text.length <= UndoPolicy.MAX_SNAPSHOT_CHARS)
                     edit.text.toString() else ""
                 applyContentDirection(force = true)
@@ -600,6 +635,13 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
         pending.onError = {
             // Keep editor + edits; mark incomplete, save-over blocked.
             flushAppends(false)
+            streamIncomplete = true
+            snapshotRunnable?.let { ui.removeCallbacks(it) }
+            snapshotRunnable = null
+            state.undoStack.clear(); state.redoStack.clear()
+            state.lastSnapshot = if (edit.text.length <= UndoPolicy.MAX_SNAPSHOT_CHARS)
+                edit.text.toString() else ""
+            updateStatus()
             loadingNote.visibility = View.GONE
             showDialog(Strings["incompleteTitle"], Strings["incompleteBody"],
                 Strings["saveCopy"], {
@@ -609,16 +651,22 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
     }
 
 
-    var snapshotRunnable: Runnable? = null
     var stripPlaceholder = false
     var removedSegment: CharSequence = ""
+    var editBefore: CharSequence = ""
+    var editAfter: CharSequence = ""
     var lastEditStart = 0
     edit.addTextChangedListener(object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
-            // Capture only the removed segment (O(removed)) for the
-            // incremental dirty fingerprint.
+            // Capture removed segment + 2 chars context each side
+            // (O(removed)) for the order-sensitive dirty fingerprint:
+            // a pure reorder must register dirty (v1.10.1).
             removedSegment = if (s != null && b > 0)
                 s.subSequence(a, minOf(a + b, s.length)) else ""
+            editBefore = if (s != null)
+                s.subSequence(maxOf(0, a - 2), minOf(a, s.length)) else ""
+            editAfter = if (s != null && a + b < s.length)
+                s.subSequence(a + b, minOf(a + b + 2, s.length)) else ""
             lastEditStart = a
         }
         override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
@@ -627,10 +675,14 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
             stripPlaceholder = !state.applyingHistory && s != null &&
                 PlaceholderGuard.shouldStrip(isBrandNew, userEdited,
                     (s.length - c).coerceAtLeast(0), c, s)
-            if (!state.applyingHistory && s != null) {
-                if (removedSegment.isNotEmpty()) tracker.removeSegment(removedSegment)
-                if (c > 0) tracker.addSegment(
-                    s.subSequence(a, minOf(a + c, s.length)))
+            if (!state.applyingHistory && s != null &&
+                (removedSegment.isNotEmpty() || c > 0)) {
+                val inserted = if (c > 0)
+                    s.subSequence(a, minOf(a + c, s.length)) else ""
+                val newTail = s.subSequence(
+                    maxOf(0, s.length - 64), s.length).toString()
+                tracker.edit(removedSegment, inserted,
+                    editBefore, editAfter, newTail)
             }
         }
         override fun afterTextChanged(s: Editable?) {
@@ -659,6 +711,10 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
                 if (lastEditStart < anchorOffset) { anchorOffset = 0; anchorLine = 1 }
                 snapshotRunnable?.let { ui.removeCallbacks(it) }
                 snapshotRunnable = Runnable {
+                    // Never snapshot a streamed prefix: undoing to it
+                    // would drop the tail (v1.10.1).
+                    if (pending != null && !streamFlushedComplete &&
+                        !streamIncomplete) return@Runnable
                     if (edit.text.length <= UndoPolicy.MAX_SNAPSHOT_CHARS) {
                         val now = edit.text.toString()
                         if (now != state.lastSnapshot &&
@@ -682,6 +738,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
     edit.setOnScrollChangeListener { _, _, _, _, _ -> gutter.invalidate() }
 
     fun doUndo() {
+        if (streamBlocked()) return
         if (state.undoStack.isEmpty()) return
         UndoPolicy.push(state.redoStack, edit.text.toString())
         val prev = state.undoStack.removeLast()
@@ -697,6 +754,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
         updateStatus(); scheduleTint()
     }
     fun doRedo() {
+        if (streamBlocked()) return
         if (state.redoStack.isEmpty()) return
         UndoPolicy.push(state.undoStack, edit.text.toString())
         val next = state.redoStack.removeLast()
@@ -725,15 +783,40 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
      */
     fun saveTo(target: Uri, isNew: Boolean, forceOverwrite: Boolean = false,
                charsetOverride: String? = null) {
+        // Never snapshot a streamed prefix, whoever the caller is
+        // (menu, retry dialog, queued save): that drops the tail.
+        if (!StreamPolicy.canSave(pending != null, streamFlushedComplete,
+                streamIncomplete, isNew)) {
+            toast(Strings[if (streamIncomplete) "incompleteTitle"
+                else "stillLoading"])
+            return
+        }
         if (saveGate.request() == SaveGate.Decision.QUEUED) {
             queuedSave = Triple(target, isNew, charsetOverride)
             toast(Strings["stillSaving"])
             return
         }
+        val token = saveGate.token()
         val snapshot = edit.text.toString()
         val charset = charsetOverride ?: state.charset
         val bom = if (charsetOverride != null) false else state.bom
         val screenAtSave = screenGeneration
+        // Hung provider write: abandon after the gate timeout so
+        // queued/later saves proceed; stale completion is ignored.
+        saveWatchdog?.let { ui.removeCallbacks(it) }
+        val watchdog = Runnable {
+            if (saveGate.abandonStale()) {
+                val q = queuedSave; queuedSave = null
+                state.dirty = tracker.isDirtyExact(edit.text)
+                updateStatus()
+                if (q != null) saveTo(q.first, q.second,
+                    forceOverwrite = true, charsetOverride = q.third)
+                else toast(Strings["saveFailed"])
+            }
+        }
+        saveWatchdog = watchdog
+        ui.postDelayed(watchdog, SaveGate.TIMEOUT_MS + 1000)
+        try {
         io.execute {
             var failure: String? = null
             var unmappable = false
@@ -799,6 +882,13 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
                 failure = "Out of memory"
             }
             ui.post {
+                // Abandoned (timed out) save finishing late: it must
+                // not mark saved, show dialogs, or release the slot
+                // of a newer save.
+                if (!saveGate.isCurrent(token)) return@post
+                ui.removeCallbacks(watchdog)
+                // finish() RELEASES the slot (v1.10.1): the queued
+                // save started below requests START, not QUEUED.
                 val runQueued = saveGate.finish()
                 when {
                     externalChanged -> showDialog(
@@ -853,27 +943,32 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
                         secondaryLabel = Strings["saveCopy"],
                         secondaryAction = { doSaveAsFn?.invoke() })
                 }
+                // Queued save runs only after a clean save. On
+                // failure/external-change the queue is DROPPED and
+                // the gate is already released, so the dialog's
+                // Retry / Save-a-copy (or any later save) proceeds
+                // instead of blocking forever (v1.10.1).
+                val q = queuedSave; queuedSave = null
                 if (runQueued && failure == null && !externalChanged) {
                     // Queued save: write the LATEST text to ITS target.
-                    val q = queuedSave; queuedSave = null
                     if (q != null) saveTo(q.first, q.second,
                         forceOverwrite = true, charsetOverride = q.third)
                     else state.uri?.let { saveTo(it, false, forceOverwrite = true) }
-                } else if (!runQueued) queuedSave = null
+                }
             }
         }
-    }
-
-    fun streamBlocked(): Boolean {
-        if (pending != null && !pending.complete && !pending.incomplete) {
-            toast(Strings["stillLoading"]); return true
+        } catch (e: Exception) {
+            // Executor rejected (teardown): clear gate+queue so no
+            // later save is blocked by a save that never ran.
+            ui.removeCallbacks(watchdog)
+            saveGate.finish(); queuedSave = null
+            toast(Strings["saveFailed"])
         }
-        return false
     }
 
     fun doSave() {
         if (streamBlocked()) return
-        if (result.binary || pending?.incomplete == true) {
+        if (result.binary || streamIncomplete) {
             // Protect the original: copy only.
             showDialog(
                 if (result.binary) Strings["binaryTitle"]
@@ -893,7 +988,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
 
     fun doSaveAs() {
         if (streamBlocked()) return
-        val mime = if (result.binary || pending?.incomplete == true)
+        val mime = if (result.binary || streamIncomplete)
             "text/plain" else Detect.mimeForKind(state.kind)
         createFile(state.name, mime) { saveTo(it, true) }
     }
@@ -902,6 +997,8 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
     doSaveAsFn = { doSaveAs() }
 
     fun confirmLeave(action: () -> Unit) {
+        // Exact compare: a pure reorder must warn (v1.10.1).
+        state.dirty = tracker.isDirtyExact(edit.text)
         if (!state.dirty) {
             pending?.cancelled = true
             action(); return
@@ -920,6 +1017,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
         if (result.via == "magic" || result.via == "zip") " · ${Strings["detected"]}" else ""
     lateinit var moreBtn: FrameLayout
     moreBtn = iconButton("more", Strings["more"]) {
+        state.dirty = tracker.isDirtyExact(edit.text)
         showMenu(moreBtn, listOf(
             MenuItem(subtitle, "file", header = true) {
                 showDialog(state.name, subtitle + "\n" + countsText(), Strings["ok"], {}, null)
@@ -929,7 +1027,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
             MenuItem(Strings["share"], "share") {
                 if (!streamBlocked()) {
                     val u = state.uri
-                    if (u != null && !state.dirty && pending?.incomplete != true)
+                    if (u != null && !state.dirty && !streamIncomplete)
                         shareUri(u, state.name, state.kind)
                     else shareText(edit.text.toString(), state.name)
                 }
@@ -1144,8 +1242,13 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
         // "0%" would re-poison the next editor (v1.7.0).
         val leakedNow = isBrandNew && !userEdited &&
             PlaceholderGuard.isLeakedChrome(edit.text ?: "")
-        val dirtyNow = tracker.isDirty && !leakedNow
+        val dirtyNow = tracker.isDirtyExact(edit.text) && !leakedNow
         val len = if (leakedNow) 0 else edit.text.length
+        // Never snapshot a streamed prefix as the draft: restoring
+        // it would truncate the file. Reopen by URI instead, with
+        // an honest lost-changes flag when edits exist.
+        val canSnapshot = StreamPolicy.canSnapshotText(pending != null,
+            streamFlushedComplete, streamIncomplete)
         android.os.Bundle().apply {
             putString("screen", "editor")
             state.uri?.let { putString("uri", it.toString()) }
@@ -1153,16 +1256,21 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
             putString("kind", state.kind.name)
             putString("charset", state.charset)
             putBoolean("bom", state.bom)
+            // Draft text is UTF-8 transport, tagged as such; charset
+            // above is only the encoding to SAVE the file in.
+            putString("textEncoding", DraftTransport.TEXT_ENCODING)
             putBoolean("binary", result.binary)
             putBoolean("dirty", dirtyNow)
             putInt("cursor", edit.selectionStart.coerceAtLeast(0))
             putBoolean("preview", previewMode)
             putBoolean("brandNew", isBrandNew)
             putBoolean("userEdited", userEdited)
-            if (!leakedNow &&
+            if (!leakedNow && canSnapshot &&
                 RestorePolicy.includeText(dirtyNow, len, state.uri != null))
                 putString("text", edit.text.toString())
-            putBoolean("lostChanges", RestorePolicy.lostChanges(dirtyNow, len))
+            putBoolean("lostChanges",
+                RestorePolicy.lostChanges(dirtyNow, len) ||
+                    (!canSnapshot && dirtyNow))
         }
     }
     if (result.binary) {

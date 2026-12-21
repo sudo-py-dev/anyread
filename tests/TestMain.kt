@@ -405,8 +405,8 @@ fun main() {
     check(glassSrc.contains("blackBg") && glassSrc.contains("0xFF000000"),
         "palette true-black variant")
     val stringsSrc = java.io.File("src/com/sudopydev/glassreader/Strings.kt").readText()
-    check(stringsSrc.contains("Version 1.10.0") && stringsSrc.contains("גרסה 1.10.0"),
-        "version string 1.10.0 both languages")
+    check(stringsSrc.contains("Version 1.10.1") && stringsSrc.contains("גרסה 1.10.1"),
+        "version string 1.10.1 both languages")
     check(stringsSrc.contains("\"appearance\" to \"מראה\""), "appearance hebrew string")
 
 // v1.4.1 tokens: single source, no magic values elsewhere.
@@ -781,7 +781,10 @@ fun main() {
     eq(gate.request(), SaveGate.Decision.QUEUED, "save gate second queues")
     eq(gate.request(), SaveGate.Decision.QUEUED, "save gate third queues")
     check(gate.finish(), "save gate finish runs queued")
-    check(gate.busy, "save gate still busy for queued run")
+    // v1.10.1: finish RELEASES the slot so the queued save starts;
+    // the old held-slot semantics re-queued it forever.
+    check(!gate.busy, "save gate released for queued run")
+    eq(gate.request(), SaveGate.Decision.START, "queued save starts")
     check(!gate.finish(), "save gate finish frees")
     check(!gate.busy, "save gate idle")
     eq(gate.request(), SaveGate.Decision.START, "save gate reusable")
@@ -999,19 +1002,19 @@ fun main() {
     check(manifest160.contains(".DOCX") && manifest160.contains(".HTML") &&
         manifest160.contains(".RTF") && manifest160.contains(".CSV"),
         "uppercase extension variants")
-    check(manifest160.contains("versionCode=\"18\"") &&
-        manifest160.contains("versionName=\"1.10.0\""), "v1.10.0 code18")
+    check(manifest160.contains("versionCode=\"19\"") &&
+        manifest160.contains("versionName=\"1.10.1\""), "v1.10.1 code19")
     check(Strings.parityOk(), "HE/EN parity after new strings")
-    check(Strings["version"].contains("1.10.0"), "version string 1.10.0")
+    check(Strings["version"].contains("1.10.1"), "version string 1.10.1")
 
     // ---- v1.7.0: ClearRead rebrand + icon + percent-chip leak ----
     val wasHebrew = Strings.hebrew
     Strings.hebrew = false
     eq(Strings["app"], "ClearRead", "app name EN ClearRead")
-    eq(Strings["version"], "Version 1.10.0", "version EN 1.10.0")
+    eq(Strings["version"], "Version 1.10.1", "version EN 1.10.1")
     Strings.hebrew = true
     eq(Strings["app"], "ClearRead", "app name HE ClearRead (Latin brand)")
-    eq(Strings["version"], "גרסה 1.10.0", "version HE 1.10.0")
+    eq(Strings["version"], "גרסה 1.10.1", "version HE 1.10.1")
     Strings.hebrew = wasHebrew
     val manifest170 = java.io.File("AndroidManifest.xml").readText()
     check(manifest170.contains("package=\"com.sudopydev.glassreader\""),
@@ -1030,8 +1033,8 @@ fun main() {
     check(!userVisible.contains("Glass Reader"),
         "no Glass Reader remnant in src/res")
     check(java.io.File("build.sh").readText().contains("APP_NAME=\"ClearRead\"") &&
-        java.io.File("build.sh").readText().contains("VERSION_NAME=\"1.10.0\""),
-        "build.sh ClearRead 1.10.0")
+        java.io.File("build.sh").readText().contains("VERSION_NAME=\"1.10.1\""),
+        "build.sh ClearRead 1.10.1")
     check(java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
         .contains("Strings[\"app\"]"), "home/settings title from app string")
     // Icon: adaptive fg/bg/monochrome + legacy mipmaps all densities
@@ -1547,6 +1550,157 @@ fun main() {
     check(!pdf110.contains("val pageCount = pdf.pageCount"),
         "pageCount read on pdf thread only")
     check(Strings.parityOk(), "HE/EN parity closed strings")
+
+    // ---- v1.10.1: 4 source-review bugs (b19656c) ----
+    // 1) Queued save must start after finish; failure drops queue
+    //    and releases gate; hung save times out, stale token dead.
+    val gate1101 = SaveGate()
+    eq(gate1101.request(0), SaveGate.Decision.START, "1101 save1 starts")
+    val token1101 = gate1101.token()
+    eq(gate1101.request(10), SaveGate.Decision.QUEUED, "1101 save2 queues")
+    check(gate1101.finish(), "1101 finish reports queued")
+    eq(gate1101.request(20), SaveGate.Decision.START,
+        "1101 queued save actually starts (was: re-queued forever)")
+    check(!gate1101.isCurrent(token1101), "1101 old token not current")
+    // failure path: queue dropped by caller, gate released by finish
+    eq(gate1101.request(30), SaveGate.Decision.QUEUED, "1101 save3 queues")
+    check(gate1101.finish(), "1101 failed save finish reports queued")
+    eq(gate1101.request(40), SaveGate.Decision.START,
+        "1101 retry after failure proceeds")
+    check(!gate1101.finish(), "1101 gate frees after retry")
+    // timeout: hung write abandoned, later save proceeds
+    eq(gate1101.request(0), SaveGate.Decision.START, "1101 hung save starts")
+    val hungToken = gate1101.token()
+    eq(gate1101.request(1000), SaveGate.Decision.QUEUED,
+        "1101 save queues behind hung write")
+    check(gate1101.abandonStale(SaveGate.TIMEOUT_MS + 1),
+        "1101 hung save abandoned at timeout")
+    check(!gate1101.busy && !gate1101.hasQueued,
+        "1101 timeout clears gate+queue")
+    check(!gate1101.isCurrent(hungToken),
+        "1101 stale completion ignored")
+    eq(gate1101.request(SaveGate.TIMEOUT_MS + 2),
+        SaveGate.Decision.START, "1101 later save after timeout starts")
+    gate1101.finish()
+    // request-time abandon: pressing save again after timeout starts
+    val gate1101b = SaveGate()
+    gate1101b.request(0)
+    eq(gate1101b.request(SaveGate.TIMEOUT_MS + 5),
+        SaveGate.Decision.START, "1101 save press after timeout starts")
+    gate1101b.finish()
+
+    // 2) Reordering text is dirty (order-sensitive fingerprint +
+    //    exact baseline compare for the leave warning).
+    check(Fingerprint.of("ab") != Fingerprint.of("ba"),
+        "1101 fingerprint order matters")
+    check(Fingerprint.of("one\ntwo\n") != Fingerprint.of("two\none\n"),
+        "1101 fingerprint line reorder matters")
+    val reorder = DirtyTracker(); reorder.reset("ab\ncd")
+    reorder.setCurrent("cd\nab")
+    check(reorder.isDirty, "1101 reorder dirty")
+    check(reorder.isDirtyExact("cd\nab"), "1101 reorder exact dirty")
+    check(!reorder.isDirtyExact("ab\ncd"), "1101 baseline exact clean")
+    reorder.setCurrent("ab\ncd")
+    check(!reorder.isDirty, "1101 undo back to baseline clean")
+    // cut/paste reorder through watcher-style edits
+    val cutPaste = DirtyTracker(); cutPaste.reset("one\ntwo\n")
+    cutPaste.edit("one\n", "", before = "", after = "tw")
+    check(cutPaste.isDirty, "1101 cut dirty")
+    cutPaste.edit("", "one\n", before = "o\n", after = "")
+    check(cutPaste.isDirty, "1101 paste-reorder still dirty")
+    check(cutPaste.isDirtyExact("two\none\n"),
+        "1101 paste-reorder exact dirty (leave warning fires)")
+    // in-place permuted replacement, then back
+    val permute = DirtyTracker(); permute.reset("abcd")
+    permute.edit("bc", "cb", before = "a", after = "d")
+    check(permute.isDirty, "1101 permuted region dirty")
+    permute.edit("cb", "bc", before = "a", after = "d")
+    check(!permute.isDirty, "1101 permute back clean")
+    // streamed baseline + reorder of shown prefix stays dirty
+    val streamReorder = DirtyTracker(); streamReorder.reset("part1")
+    streamReorder.addSegment("part2")
+    streamReorder.addBaselineSegment("part2")
+    check(!streamReorder.isDirty, "1101 streamed chunk clean")
+    check(streamReorder.isDirtyExact("part2part1"),
+        "1101 streamed reorder exact dirty")
+
+    // 3) Draft/shared transport always UTF-8; file encoding only
+    //    at write time.
+    val draftText = "שלום hello 😀"
+    eq(DraftTransport.decode(DraftTransport.encode(draftText)), draftText,
+        "1101 draft transport roundtrip hebrew+emoji")
+    eq(DraftTransport.decodeCharsetFor(null), "UTF-8",
+        "1101 legacy draft decodes UTF-8")
+    eq(DraftTransport.decodeCharsetFor("windows-1255"), "UTF-8",
+        "1101 draft never decoded as file encoding")
+    eq(DraftTransport.decodeCharsetFor("UTF-16LE"), "UTF-8",
+        "1101 draft never decoded as UTF-16")
+    // ...and saving that text in the chosen encoding still works
+    eq(String(StrictEncode.encode("שלום", "windows-1255", false),
+        java.nio.charset.Charset.forName("windows-1255")), "שלום",
+        "1101 save encoding applies at write")
+    eq(String(StrictEncode.encode(draftText, "UTF-16LE", true),
+        java.nio.charset.Charset.forName("UTF-16LE"))
+        .removePrefix("\uFEFF"), draftText,
+        "1101 UTF-16 save roundtrip")
+
+    // 4) Save/undo/share/state blocked until final chunk FLUSHED;
+    //    incomplete stream: copy only, never overwrite, no snapshot.
+    check(StreamPolicy.blocked(true, false, false),
+        "1101 streaming blocks save/undo")
+    check(!StreamPolicy.canSave(true, false, false, false),
+        "1101 no save-over while streaming")
+    check(!StreamPolicy.canSave(true, false, false, true),
+        "1101 no save-copy of prefix while streaming")
+    check(StreamPolicy.canSave(true, true, false, false),
+        "1101 save after final flush")
+    check(!StreamPolicy.canSave(true, false, true, false),
+        "1101 incomplete: no overwrite with prefix")
+    check(StreamPolicy.canSave(true, false, true, true),
+        "1101 incomplete: save copy allowed")
+    check(!StreamPolicy.canUndoRedo(true, false, false),
+        "1101 no undo while streaming (tail drop)")
+    check(StreamPolicy.canUndoRedo(true, true, false),
+        "1101 undo after final flush")
+    check(!StreamPolicy.canSnapshotText(true, false, false),
+        "1101 no draft snapshot of prefix")
+    check(!StreamPolicy.canSnapshotText(true, false, true),
+        "1101 no draft snapshot of incomplete prefix")
+    check(StreamPolicy.canSnapshotText(true, true, false),
+        "1101 draft snapshot after flush")
+    check(StreamPolicy.canSave(false, false, false, false),
+        "1101 non-streamed save unaffected")
+
+    // Wiring: guards live in the real paths, not just policy objects
+    val editor1101 = java.io.File(
+        "src/com/sudopydev/glassreader/Editor.kt").readText()
+    val main1101 = java.io.File(
+        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    check(editor1101.contains("StreamPolicy.canSave") &&
+        editor1101.contains("streamFlushedComplete = true"),
+        "1101 saveTo itself stream-guarded, flush flag set on final")
+    check(editor1101.contains("fun doUndo()") &&
+        editor1101.split("if (streamBlocked()) return").size - 1 >= 4,
+        "1101 undo/redo/save/share stream-blocked")
+    check(editor1101.contains("state.undoStack.clear()") &&
+        editor1101.contains("never snapshot a streamed prefix") ||
+        editor1101.contains("Never snapshot a streamed prefix"),
+        "1101 prefix snapshots cleared at stream end")
+    check(editor1101.contains("tracker.edit(removedSegment, inserted") &&
+        editor1101.contains("isDirtyExact(edit.text)"),
+        "1101 watcher order edits + exact leave dirty")
+    check(editor1101.contains("abandonStale()") &&
+        editor1101.contains("isCurrent(token)"),
+        "1101 save watchdog + stale completion guard")
+    check(editor1101.contains("bytesCharset") &&
+        editor1101.contains("putString(\"textEncoding\""),
+        "1101 editor transport charset + draft tag")
+    check(main1101.contains("DraftTransport.encode(text)") &&
+        main1101.contains("decodeCharsetFor") &&
+        main1101.contains("bytesCharset = DraftTransport.TEXT_ENCODING"),
+        "1101 restore+shared text UTF-8 transport")
+    check(main1101.contains("if (eof) null else pending"),
+        "1101 EOF first part passes no pending")
 
     println("checks=$checks failures=$failures")
 

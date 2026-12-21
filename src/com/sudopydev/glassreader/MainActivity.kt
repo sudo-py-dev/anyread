@@ -1803,7 +1803,10 @@ class MainActivity : Activity() {
                                 if (eof) pending.complete = true
                                 ui.post {
                                     if (gen == openGeneration && !destroyed) {
-                                        showEditor(uri, name, result, part, pending)
+                                        // EOF in first part: editor already
+                                        // holds the whole file, no pending.
+                                        showEditor(uri, name, result, part,
+                                            if (eof) null else pending)
                                         addRecent(uri, name, result.kind)
                                         openFallbacks = emptyList()
                                     }
@@ -1833,7 +1836,7 @@ class MainActivity : Activity() {
         if (!shown) { // empty file streamed: open empty editor
             ui.post {
                 if (gen == openGeneration && !destroyed) {
-                    showEditor(uri, name, result, ByteArray(0), pending)
+                    showEditor(uri, name, result, ByteArray(0), null)
                     addRecent(uri, name, result.kind)
                     openFallbacks = emptyList()
                 }
@@ -2064,13 +2067,20 @@ class MainActivity : Activity() {
                         PlaceholderGuard.isLeakedChrome(text)
                     when {
                         text != null -> {
+                            // Draft transport is UTF-8 (tagged), even
+                            // when the file saves as windows-1255/
+                            // UTF-16: decode as UTF-8, keep charset
+                            // for the next save only (v1.10.1).
                             showEditor(uri, name, result,
-                                text.toByteArray(Charsets.UTF_8), null,
+                                DraftTransport.encode(text), null,
                                 restoredDirty = state.getBoolean("dirty") &&
                                     !leakedRestore,
                                 restoredCursor = state.getInt("cursor", 0),
                                 restoredPreview = state.getBoolean("preview"),
-                                restoredBrandNew = brandNew)
+                                restoredBrandNew = brandNew,
+                                bytesCharset = DraftTransport
+                                    .decodeCharsetFor(
+                                        state.getString("textEncoding")))
                             true
                         }
                         uri != null -> {
@@ -2115,8 +2125,9 @@ class MainActivity : Activity() {
                                 Detect.Result(Detect.Kind.TEXT,
                                     EncodingChoice.charsetName(encodingMode),
                                     EncodingChoice.bom(encodingMode), "send"),
-                                SharePolicy.capSendText(text)
-                                    .toByteArray(Charsets.UTF_8))
+                                DraftTransport.encode(
+                                    SharePolicy.capSendText(text)),
+                                bytesCharset = DraftTransport.TEXT_ENCODING)
                             true
                         } else {
                             toast(Strings["nothingToOpen"])
