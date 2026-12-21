@@ -93,24 +93,6 @@ object CrashReport {
         if (log.isBlank()) 0
         else log.split("\n\n---\n\n").count { it.isNotBlank() }
 
-    /** Clearly-labelled sample so users can see exactly what a
-     *  report contains before any crash. Real app/Android/device,
-     *  fake screen/exception, no file data. Parseable like a real
-     *  report so Copy / GitHub issue behave identically. */
-    fun sampleReport(appVersion: String, androidVersion: String,
-                     device: String): String =
-        "SAMPLE — not a real crash\n" + format(Info(
-            appVersion = sanitizeField(appVersion, 24),
-            androidVersion = sanitizeField(androidVersion, 40),
-            device = sanitizeField(device, 80),
-            screen = "sample",
-            action = "preview only",
-            exceptionClass = "SampleReport (not a crash)",
-            frames = listOf(
-                "com.sudopydev.glassreader.Example.open:42",
-                "com.sudopydev.glassreader.MainActivity.onCreate:170")
-        ))
-
     // ---- unclean-shutdown detection (v1.10.0) ----
     // A native PdfRenderer SIGSEGV or LMK/OOM kill never runs the
     // Java handler, so detection is persistent: a running marker +
@@ -211,4 +193,12 @@ object CrashReport {
             frames = frames
         )
     }
+}
+
+/** Support links (v1.10.2 Settings Support section). Opening one is
+ *  a user tap into the browser; the app itself stays offline. */
+object SupportLinks {
+    const val REPO = "https://github.com/sudo-py-dev/clearread"
+    const val ISSUE_CHOOSER =
+        "https://github.com/sudo-py-dev/clearread/issues/new/choose"
 }

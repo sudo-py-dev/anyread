@@ -31,7 +31,7 @@ object Strings {
         "detected" to "Detected", "searchDoc" to "Search in document",
         "noResults" to "No results", "untitled" to "Untitled.txt",
         "about" to "Fully offline. No permissions. Files never leave your device unless you share them.",
-        "version" to "Version 1.10.1", "tapToEdit" to "Tap to start writing", "defaultWrap" to "Wrap text by default",
+        "version" to "Version 1.10.2", "tapToEdit" to "Tap to start writing", "defaultWrap" to "Wrap text by default",
         "lineNumbers" to "Line numbers",
         "plain" to "Plain", "preview" to "Preview", "view" to "View",
         "blockedNote" to "Active or remote content was blocked for safety",
@@ -82,13 +82,15 @@ object Strings {
         "crashNever" to "Never included: file content, file name, file location, or any personal data.",
         "crashCountOne" to "1 crash recorded",
         "crashCountMany" to "%d crashes recorded",
-        "previewSample" to "Preview sample report",
-        "hideSample" to "Hide sample report",
-        "copySample" to "Copy sample report",
-        "sampleNote" to "Sample only — this is not a real crash.",
         "closedTitle" to "Closed unexpectedly",
         "closedBody" to "ClearRead closed without a clean exit last time — a native crash or the system killing it for memory. No Java error was recorded, so this report shows the last screen and action instead. Minimal info only: no file content, file name or personal data.",
-        "pdfRenderFailed" to "This page couldn't be displayed. The file may be damaged or too complex for this device."
+        "pdfRenderFailed" to "This page couldn't be displayed. The file may be damaged or too complex for this device.",
+        "support" to "Support", "whatsNew" to "What's new",
+        "helpCenter" to "Help Center", "sendFeedback" to "Send feedback",
+        "legal" to "Legal", "openGithub" to "ClearRead on GitHub",
+        "changelogBody" to "## 1.10.2\n• Support section in Settings: What's new, Help Center, Send feedback, Legal.\n• Example crash report removed — only real reports.\n• A timed-out save can no longer overwrite a newer save.\n• Reordering text in very large files always counts as unsaved changes.\n\n## 1.10.1\n• Fixed queued saves blocking later saves, reorders skipping the unsaved warning, restored/shared text garbling in non-UTF-8 encodings, and save/undo dropping the end of a streamed file.\n\n## 1.10.0\n• Crash guard is visible in Settings, with a clean minimal report (app/Android version, phone model, screen, error type — never file content or name).\n• Silent native crashes are detected on next launch.\n\n## 1.9.0\n• PDF viewer overhaul: white page by default, wide pages start readable, sharp zoom, correct page count.\n\n## 1.8.0\n• Crash guard and GitHub issue templates.\n\n## 1.7.0\n• Renamed to ClearRead with a new icon; more encodings in Settings only.",
+        "helpBody" to "## Opening files\nTap + to open a file or start a new text. ClearRead detects the real type from the file itself, not just its name, so a misnamed file still opens correctly.\n\n## Editing and saving\nText, code, Markdown, JSON and similar files are editable. Save lives in the three-dots menu; a dot means unsaved changes. Saving writes back to the same file and verifies the content.\n\n## PDF and Office\nPDF, DOCX, XLSX, PPTX and OpenDocument files are read-only. Pinch to zoom a PDF; wide pages can rotate from the menu.\n\n## Encoding\nSettings → Editor → Encoding chooses the encoding for new files and converts the current document when you save it.\n\n## Crash reports\nSettings → Crash reports shows whether the guard recorded anything. A report contains only app/Android version, phone model, screen and error type — never file content, name or personal data. Nothing is sent unless you tap Copy, Share or GitHub issue.",
+        "legalBody" to "## Privacy and offline\nClearRead is fully offline and requests no permissions. It has no account, analytics, ads or network code. Your files never leave your device unless you share them or tap a GitHub link, which opens in your browser.\n\n## License\nClearRead is open source under the MIT License.\nCopyright (c) 2026 sudo-py-dev\n\nPermission is granted, free of charge, to use, copy, modify, merge, publish, distribute, sublicense and sell copies of the software, provided the copyright and permission notices are included in all copies.\n\nThe software is provided \"as is\", without warranty of any kind. The authors are not liable for any claim or damages arising from its use."
     )
     private val he = mapOf(
         "app" to "ClearRead", "recents" to "אחרונים", "open" to "פתיחת קובץ",
@@ -116,7 +118,7 @@ object Strings {
         "detected" to "זוהה", "searchDoc" to "חיפוש במסמך",
         "noResults" to "אין תוצאות", "untitled" to "ללא־שם.txt",
         "about" to "עובד לגמרי לא מקוון. בלי הרשאות. קבצים לא עוזבים את המכשיר אלא אם משתפים אותם.",
-        "version" to "גרסה 1.10.1", "tapToEdit" to "הקישו כדי להתחיל לכתוב", "defaultWrap" to "גלישת שורות כברירת מחדל",
+        "version" to "גרסה 1.10.2", "tapToEdit" to "הקישו כדי להתחיל לכתוב", "defaultWrap" to "גלישת שורות כברירת מחדל",
         "lineNumbers" to "מספרי שורות",
         "plain" to "טקסט", "preview" to "תצוגה", "view" to "תצוגה",
         "blockedNote" to "תוכן פעיל או מרוחק נחסם לבטיחות",
@@ -167,13 +169,15 @@ object Strings {
         "crashNever" to "לעולם לא נכלל: תוכן קובץ, שם קובץ, מיקום קובץ, או מידע אישי כלשהו.",
         "crashCountOne" to "נרשמה קריסה אחת",
         "crashCountMany" to "נרשמו %d קריסות",
-        "previewSample" to "תצוגת דוח לדוגמה",
-        "hideSample" to "הסתרת הדוגמה",
-        "copySample" to "העתקת הדוח לדוגמה",
-        "sampleNote" to "דוגמה בלבד — זו לא קריסה אמיתית.",
         "closedTitle" to "נסגר באופן לא צפוי",
         "closedBody" to "ClearRead נסגר בפעם הקודמת בלי יציאה נקייה — קריסה נייטיב או שהמערכת סגרה אותו בגלל זיכרון. לא נרשמה שגיאת Java, אז הדוח מראה את המסך והפעולה האחרונים. מידע מינימלי בלבד: בלי תוכן קובץ, שם קובץ או מידע אישי.",
-        "pdfRenderFailed" to "לא ניתן להציג את העמוד. הקובץ עלול להיות פגום או מורכב מדי למכשיר."
+        "pdfRenderFailed" to "לא ניתן להציג את העמוד. הקובץ עלול להיות פגום או מורכב מדי למכשיר.",
+        "support" to "תמיכה", "whatsNew" to "מה חדש",
+        "helpCenter" to "מרכז עזרה", "sendFeedback" to "שליחת משוב",
+        "legal" to "משפטי", "openGithub" to "ClearRead ב־GitHub",
+        "changelogBody" to "## 1.10.2\n• מדור תמיכה בהגדרות: מה חדש, מרכז עזרה, שליחת משוב, משפטי.\n• דוח הקריסה לדוגמה הוסר — רק דוחות אמיתיים.\n• שמירה שפג זמנה לא יכולה יותר לדרוס שמירה חדשה יותר.\n• סידור מחדש של טקסט בקבצים גדולים מאוד תמיד נחשב שינוי שלא נשמר.\n\n## 1.10.1\n• תוקנו שמירות בתור שחסמו שמירות מאוחרות, סידור מחדש שדילג על אזהרת השינויים, טקסט משוחזר/משותף שהשתבש בקידודים שאינם UTF-8, ושמירה/ביטול שהשמיטו את סוף קובץ שנטען בחלקים.\n\n## 1.10.0\n• מגן הקריסות נראה בהגדרות, עם דוח נקי ומינימלי (גרסת אפליקציה/אנדרואיד, דגם טלפון, מסך, סוג שגיאה — לעולם לא תוכן או שם קובץ).\n• קריסות נייטיב שקטות מזוהות בהפעלה הבאה.\n\n## 1.9.0\n• שדרוג מציג ה־PDF: עמוד לבן כברירת מחדל, עמודים רחבים נפתחים קריאים, זום חד, מספר עמוד נכון.\n\n## 1.8.0\n• מגן קריסות ותבניות issue ב־GitHub.\n\n## 1.7.0\n• השם שונה ל־ClearRead עם סמל חדש; קידודים נוספים בהגדרות בלבד.",
+        "helpBody" to "## פתיחת קבצים\nהקישו על + כדי לפתוח קובץ או להתחיל טקסט חדש. ClearRead מזהה את הסוג האמיתי מהקובץ עצמו, לא רק מהשם, כך שגם קובץ עם שם מטעה נפתח נכון.\n\n## עריכה ושמירה\nקבצי טקסט, קוד, Markdown, JSON ודומיהם ניתנים לעריכה. השמירה בתפריט שלוש הנקודות; נקודה פירושה שינויים שלא נשמרו. השמירה כותבת חזרה לאותו קובץ ומאמתת את התוכן.\n\n## PDF ו־Office\nקבצי PDF, DOCX, XLSX, PPTX ו־OpenDocument לקריאה בלבד. צבטו כדי להגדיל PDF; עמודים רחבים אפשר לסובב מהתפריט.\n\n## קידוד\nהגדרות ← עורך ← קידוד בוחר את הקידוד לקבצים חדשים וממיר את המסמך הנוכחי בעת השמירה.\n\n## דוחות קריסה\nהגדרות ← דוחות קריסה מראה אם המגן רשם משהו. דוח מכיל רק גרסת אפליקציה/אנדרואיד, דגם טלפון, מסך וסוג שגיאה — לעולם לא תוכן קובץ, שם קובץ או מידע אישי. שום דבר לא נשלח אלא אם תקישו על העתקה, שיתוף או issue ב־GitHub.",
+        "legalBody" to "## פרטיות ועבודה לא מקוונת\nClearRead עובד לגמרי לא מקוון ולא מבקש שום הרשאות. אין חשבון, אנליטיקה, פרסומות או קוד רשת. הקבצים שלכם לא עוזבים את המכשיר אלא אם תשתפו אותם או תקישו על קישור GitHub, שנפתח בדפדפן.\n\n## רישיון\nClearRead הוא קוד פתוח תחת רישיון MIT.\nCopyright (c) 2026 sudo-py-dev\n\nמותר להשתמש, להעתיק, לשנות, למזג, לפרסם, להפיץ, לתת רישיון משנה ולמכור עותקים של התוכנה, בתנאי שהודעות זכויות היוצרים והרישיון נכללות בכל העותקים.\n\nהתוכנה ניתנת \"כפי שהיא\", בלי אחריות מכל סוג. המחברים אינם אחראים לכל תביעה או נזק הנובעים מהשימוש בה."
     )
 
     /** HE/EN copy parity (unit-tested): same keys both languages. */

@@ -294,6 +294,19 @@ class MainActivity : Activity() {
         packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"
     } catch (e: Exception) { "unknown" }
 
+    fun appVersionCode(): Long = try {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(packageName, 0).longVersionCode
+    } catch (e: Exception) { 0L }
+
+    /** User-tapped external link (Support section): browser only,
+     *  the app itself has no network code or permission. */
+    fun openExternal(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) { toast(Strings["linkBlocked"]) }
+    }
+
     private fun crashInfo(error: Throwable): CrashReport.Info =
         CrashReport.fromThrowable(
             appVersionName(),
@@ -463,20 +476,17 @@ class MainActivity : Activity() {
         } catch (e: Exception) { toast(Strings["linkBlocked"]) }
     }
 
-    /** Clean crash-report screen (v1.9.1 discoverable): guard-active
-     *  empty state with sample preview when no crash, minimal report
-     *  + Copy / Share / GitHub issue / Restore / Clear when there is. */
-    fun showCrashReport(fromCrash: Boolean, showSample: Boolean = false,
+    /** Clean crash-report screen: guard-active empty state (status +
+     *  what a report contains/never contains, no example report)
+     *  when no crash; minimal real report + Copy / Share / GitHub
+     *  issue / Restore / Clear when there is one. */
+    fun showCrashReport(fromCrash: Boolean,
                         backToSettings: Boolean = false,
                         unclean: Boolean = false) {
         onBackAction = { if (backToSettings) showSettings() else showHome(); true }
         val log = crashLog()
         val report = CrashReport.latestReport(log)
         val count = CrashReport.reportCount(log)
-        val sample = CrashReport.sampleReport(appVersionName(),
-            "Android " + Build.VERSION.RELEASE +
-                " (API " + Build.VERSION.SDK_INT + ")",
-            Build.MANUFACTURER + " " + Build.MODEL)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pageMargin(), dp(Tokens.Space.sm), pageMargin(),
@@ -528,21 +538,6 @@ class MainActivity : Activity() {
                 topMargin = dp(Tokens.Space.xl)
             })
         }
-        fun sampleActions() {
-            actionRow(Strings[if (showSample) "hideSample" else "previewSample"],
-                report.isBlank()) {
-                showCrashReport(fromCrash, !showSample, backToSettings)
-            }
-            if (showSample) {
-                col.addView(tv(Strings["sampleNote"], Tokens.Type.small,
-                    pal.text3).apply {
-                    setPadding(0, dp(Tokens.Space.xl), 0, 0)
-                })
-                reportCard(sample)
-            }
-            actionRow(Strings["copySample"], false) { copyReport(sample) }
-            actionRow(Strings["githubIssue"], false) { openCrashIssue(sample) }
-        }
         if (report.isBlank()) {
             // Empty state: prove the guard exists and is on.
             val hero = FrameLayout(this).apply {
@@ -582,7 +577,6 @@ class MainActivity : Activity() {
                 setPadding(0, dp(Tokens.Space.xl), 0, 0)
                 setLineSpacing(dpF(Tokens.Space.fine), 1f)
             })
-            sampleActions()
         } else {
             col.addView(tv(Strings[if (unclean) "closedTitle" else "crashTitle"],
                 Tokens.Type.headline, pal.text, bold = true))
@@ -607,7 +601,6 @@ class MainActivity : Activity() {
                             restoreState(recovery) } != true) showHome()
                 }
             }
-            sampleActions()
             actionRow(Strings["clearReports"], false) {
                 clearCrashLog()
                 showCrashReport(false, backToSettings = backToSettings)

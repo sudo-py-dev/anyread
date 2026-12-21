@@ -415,6 +415,31 @@ fun MainActivity.showSettings() {
             ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
+
+    // Support row (v1.10.2, user reference adapted): label at start,
+    // external arrow (What's new / Help Center) or chevron (Send
+    // feedback / Legal) at the end, mirrored in RTL.
+    fun supportRow(label: String, external: Boolean, onClick: () -> Unit) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(Tokens.Space.sm), dp(Tokens.Space.huge), dp(Tokens.Space.xxs), dp(Tokens.Space.huge))
+            minimumHeight = dp(Tokens.Size.touchMin.toFloat())
+            m3Button(label); tooltipText = null
+        }
+        row.addView(tv(label, Tokens.Type.labelPlus, pal.text),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(IconView(this, when {
+            external -> "external"
+            Strings.hebrew -> "chevL"
+            else -> "chevR"
+        }, pal.text3),
+            LinearLayout.LayoutParams(dp(Tokens.Space.page), dp(Tokens.Space.page)))
+        row.setOnClickListener { onClick() }
+        row.pressSpring()
+        target.addView(row, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
     fun toggleRow(label: String, value: Boolean, onToggle: (Boolean) -> Unit) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -513,21 +538,124 @@ fun MainActivity.showSettings() {
     toggleRow(Strings["lineNumbers"], lineNumbers) { lineNumbers = it }
     endCard()
 
-    sectionLabel(Strings["app"])
-    startCard(pad = Tokens.Space.huge)
-    target.addView(tv(Strings["about"], Tokens.Type.body, pal.text2).apply {
-        setPadding(0, dp(Tokens.Space.lg), 0, 0); setLineSpacing(dpF(Tokens.Space.fine), 1f)
-    })
-    target.addView(tv(Strings["version"], Tokens.Type.small, pal.text3).apply {
-        setPadding(0, dp(Tokens.Space.xxl), 0, dp(Tokens.Space.lg))
-        typeface = Typeface.MONOSPACE
-    })
+    // Support (v1.10.2, user reference adapted to ClearRead):
+    // grouped card, external arrows for What's new / Help Center,
+    // chevrons for Send feedback / Legal. Sampled palette/tokens.
+    sectionLabel(Strings["support"])
+    startCard()
+    supportRow(Strings["whatsNew"], external = true) { showWhatsNew() }
+    hairline()
+    supportRow(Strings["helpCenter"], external = true) { showHelpCenter() }
+    hairline()
+    supportRow(Strings["sendFeedback"], external = false) {
+        openExternal(SupportLinks.ISSUE_CHOOSER)
+    }
+    hairline()
+    supportRow(Strings["legal"], external = false) { showLegal() }
     endCard()
+
+    // Footer: centered ClearRead icon, name, version (code) in grey.
+    val footer = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(0, dp(Tokens.Space.section), 0, dp(Tokens.Space.xxl))
+    }
+    val iconRes = resources.getIdentifier("ic_launcher", "mipmap", packageName)
+    if (iconRes != 0) {
+        footer.addView(android.widget.ImageView(this).apply {
+            setImageResource(iconRes)
+            contentDescription = Strings["app"]
+        }, LinearLayout.LayoutParams(dp(Tokens.Space.hero + Tokens.Space.xxl),
+            dp(Tokens.Space.hero + Tokens.Space.xxl)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
+    }
+    footer.addView(tv(Strings["app"], Tokens.Type.title, pal.text,
+        gravity = Gravity.CENTER).apply {
+        setPadding(0, dp(Tokens.Space.xxl), 0, 0)
+    })
+    footer.addView(tv(bidi(appVersionName() + " (" + appVersionCode() + ")"),
+        Tokens.Type.label, pal.text2, gravity = Gravity.CENTER).apply {
+        setPadding(0, dp(Tokens.Space.md), 0, 0)
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+    })
+    col.addView(footer)
 
     val top = makeTopBar(Strings["settings"], null, { showHome() }, emptyList())
     setScreen("settings", scrollable(readingColumn(col), bottomPad = navBarHeight() + dp(Tokens.Space.xxxl)), top, null)
     stateProvider = { android.os.Bundle().apply { putString("screen", "settings") } }
 }
+
+
+// ---------- Support subpages (v1.10.2) ----------
+// In-app pages from the Settings Support card: changelog, help and
+// legal. Body blocks separated by blank lines; "## " = heading.
+// Optional GitHub link row at the end (user tap -> browser).
+fun MainActivity.showSupportPage(titleKey: String, bodyKey: String,
+                                 githubLink: Boolean) {
+    onBackAction = { showSettings(); true }
+    val col = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(pageMargin(), dp(Tokens.Space.block), pageMargin(),
+            dp(Tokens.Space.section))
+    }
+    for (block in Strings[bodyKey].split("\n\n")) {
+        val lines = block.split("\n")
+        var start = 0
+        if (lines.firstOrNull()?.startsWith("## ") == true) {
+            col.addView(tv(lines[0].removePrefix("## "),
+                Tokens.Type.labelPlus, pal.text, bold = true).apply {
+                setPadding(0, dp(Tokens.Space.xxl), 0, dp(Tokens.Space.md))
+            })
+            start = 1
+        }
+        if (start < lines.size) {
+            col.addView(tv(lines.drop(start).joinToString("\n"),
+                Tokens.Type.body, pal.text2).apply {
+                setLineSpacing(dpF(Tokens.Space.fine), 1f)
+            })
+        }
+    }
+    if (githubLink) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(Tokens.Space.xxl), dp(Tokens.Space.huge),
+                dp(Tokens.Space.xxl), dp(Tokens.Space.huge))
+            minimumHeight = dp(Tokens.Size.touchMin.toFloat())
+            background = GradientDrawable().apply {
+                cornerRadius = dpF(Tokens.Radius.card); setColor(pal.surface)
+            }
+            m3Button(Strings["openGithub"]); tooltipText = null
+        }
+        row.addView(tv(Strings["openGithub"], Tokens.Type.labelPlus, pal.text),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(IconView(this, "external", pal.text3),
+            LinearLayout.LayoutParams(dp(Tokens.Space.page), dp(Tokens.Space.page)))
+        row.setOnClickListener { openExternal(SupportLinks.REPO) }
+        row.pressSpring()
+        col.addView(row, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(Tokens.Space.section)
+        })
+    }
+    val top = makeSubpageTopBar(Strings[titleKey]) { showSettings() }
+    setScreen(titleKey,
+        scrollable(readingColumn(col),
+            bottomPad = navBarHeight() + dp(Tokens.Space.xxxl)), top, null)
+    stateProvider = { android.os.Bundle().apply {
+        putString("screen", "settings") } }
+}
+
+fun MainActivity.showWhatsNew() =
+    showSupportPage("whatsNew", "changelogBody", githubLink = false)
+
+fun MainActivity.showHelpCenter() =
+    showSupportPage("helpCenter", "helpBody", githubLink = true)
+
+fun MainActivity.showLegal() =
+    showSupportPage("legal", "legalBody", githubLink = true)
 
 // ---------- Appearance subpage (v1.4.1, user reference) ----------
 // Large rounded option cards: selected = filled sampled grey with white

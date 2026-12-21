@@ -405,8 +405,8 @@ fun main() {
     check(glassSrc.contains("blackBg") && glassSrc.contains("0xFF000000"),
         "palette true-black variant")
     val stringsSrc = java.io.File("src/com/sudopydev/glassreader/Strings.kt").readText()
-    check(stringsSrc.contains("Version 1.10.1") && stringsSrc.contains("גרסה 1.10.1"),
-        "version string 1.10.1 both languages")
+    check(stringsSrc.contains("Version 1.10.2") && stringsSrc.contains("גרסה 1.10.2"),
+        "version string 1.10.2 both languages")
     check(stringsSrc.contains("\"appearance\" to \"מראה\""), "appearance hebrew string")
 
 // v1.4.1 tokens: single source, no magic values elsewhere.
@@ -1002,19 +1002,19 @@ fun main() {
     check(manifest160.contains(".DOCX") && manifest160.contains(".HTML") &&
         manifest160.contains(".RTF") && manifest160.contains(".CSV"),
         "uppercase extension variants")
-    check(manifest160.contains("versionCode=\"19\"") &&
-        manifest160.contains("versionName=\"1.10.1\""), "v1.10.1 code19")
+    check(manifest160.contains("versionCode=\"20\"") &&
+        manifest160.contains("versionName=\"1.10.2\""), "v1.10.2 code20")
     check(Strings.parityOk(), "HE/EN parity after new strings")
-    check(Strings["version"].contains("1.10.1"), "version string 1.10.1")
+    check(Strings["version"].contains("1.10.2"), "version string 1.10.2")
 
     // ---- v1.7.0: ClearRead rebrand + icon + percent-chip leak ----
     val wasHebrew = Strings.hebrew
     Strings.hebrew = false
     eq(Strings["app"], "ClearRead", "app name EN ClearRead")
-    eq(Strings["version"], "Version 1.10.1", "version EN 1.10.1")
+    eq(Strings["version"], "Version 1.10.2", "version EN 1.10.2")
     Strings.hebrew = true
     eq(Strings["app"], "ClearRead", "app name HE ClearRead (Latin brand)")
-    eq(Strings["version"], "גרסה 1.10.1", "version HE 1.10.1")
+    eq(Strings["version"], "גרסה 1.10.2", "version HE 1.10.2")
     Strings.hebrew = wasHebrew
     val manifest170 = java.io.File("AndroidManifest.xml").readText()
     check(manifest170.contains("package=\"com.sudopydev.glassreader\""),
@@ -1033,8 +1033,8 @@ fun main() {
     check(!userVisible.contains("Glass Reader"),
         "no Glass Reader remnant in src/res")
     check(java.io.File("build.sh").readText().contains("APP_NAME=\"ClearRead\"") &&
-        java.io.File("build.sh").readText().contains("VERSION_NAME=\"1.10.1\""),
-        "build.sh ClearRead 1.10.1")
+        java.io.File("build.sh").readText().contains("VERSION_NAME=\"1.10.2\""),
+        "build.sh ClearRead 1.10.2")
     check(java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
         .contains("Strings[\"app\"]"), "home/settings title from app string")
     // Icon: adaptive fg/bg/monochrome + legacy mipmaps all densities
@@ -1428,19 +1428,6 @@ fun main() {
     eq(CrashReport.reportCount(log),
         log.split("\n\n---\n\n").count { it.isNotBlank() },
         "crash count bounded log")
-    val sample191 = CrashReport.sampleReport("1.10.0",
-        "Android 15 (API 35)", "Google Pixel 9")
-    check(sample191.startsWith("SAMPLE"), "sample labelled sample")
-    check(sample191.contains("not a real crash"), "sample not a crash")
-    check(sample191.contains("Device: Google Pixel 9") &&
-        sample191.contains("App version: 1.10.0"),
-        "sample real device/version")
-    check(!sample191.contains("content://") &&
-        !sample191.contains(".pdf"), "sample no file data")
-    eq(CrashReport.parse(sample191).device, "Google Pixel 9",
-        "sample parseable for copy/issue")
-    check(CrashReport.issueUrl(CrashReport.parse(sample191))
-        .contains("template=crash_report.yml"), "sample issue url")
     check(Strings.parityOk(), "HE/EN parity crash strings")
     val wasHe191 = Strings.hebrew
     Strings.hebrew = false
@@ -1450,8 +1437,8 @@ fun main() {
         "count status EN")
     Strings.hebrew = true
     check(Strings["crashGuardOn"].isNotBlank() &&
-        Strings["previewSample"].isNotBlank() &&
-        Strings["copySample"].isNotBlank(), "crash strings HE present")
+        Strings["noCrashes"].isNotBlank() &&
+        Strings["crashContains"].isNotBlank(), "crash strings HE present")
     check(Strings["crashCountMany"].format(3).contains("3"),
         "count status HE")
     Strings.hebrew = wasHe191
@@ -1473,10 +1460,11 @@ fun main() {
         main191.contains("crashContains") &&
         main191.contains("crashNever"),
         "crash empty state explains guard+contents")
-    check(main191.contains("previewSample") &&
-        main191.contains("copySample") &&
-        main191.contains("sampleReport(appVersionName()"),
-        "sample preview/copy/issue wired")
+    check(main191.contains("githubIssue") &&
+        main191.contains("copyReport(report)") &&
+        main191.contains("shareReport(report)") &&
+        main191.contains("clearReports"),
+        "real crash actions wired (no example report)")
     val glass191 = java.io.File(
         "src/com/sudopydev/glassreader/Glass.kt").readText()
     check(glass191.contains("\"shield\" to \"M12 1L3 5v6"),
@@ -1604,17 +1592,21 @@ fun main() {
     check(!reorder.isDirty, "1101 undo back to baseline clean")
     // cut/paste reorder through watcher-style edits
     val cutPaste = DirtyTracker(); cutPaste.reset("one\ntwo\n")
-    cutPaste.edit("one\n", "", before = "", after = "tw")
+    cutPaste.edit("one\n", "", before = "", after = "tw",
+        window = "two\n", windowStart = 0)
     check(cutPaste.isDirty, "1101 cut dirty")
-    cutPaste.edit("", "one\n", before = "o\n", after = "")
+    cutPaste.edit("", "one\n", before = "o\n", after = "",
+        window = "two\none\n", windowStart = 0)
     check(cutPaste.isDirty, "1101 paste-reorder still dirty")
     check(cutPaste.isDirtyExact("two\none\n"),
         "1101 paste-reorder exact dirty (leave warning fires)")
     // in-place permuted replacement, then back
     val permute = DirtyTracker(); permute.reset("abcd")
-    permute.edit("bc", "cb", before = "a", after = "d")
+    permute.edit("bc", "cb", before = "a", after = "d",
+        window = "acbd", windowStart = 0)
     check(permute.isDirty, "1101 permuted region dirty")
-    permute.edit("cb", "bc", before = "a", after = "d")
+    permute.edit("cb", "bc", before = "a", after = "d",
+        window = "abcd", windowStart = 0)
     check(!permute.isDirty, "1101 permute back clean")
     // streamed baseline + reorder of shown prefix stays dirty
     val streamReorder = DirtyTracker(); streamReorder.reset("part1")
@@ -1701,6 +1693,197 @@ fun main() {
         "1101 restore+shared text UTF-8 transport")
     check(main1101.contains("if (eof) null else pending"),
         "1101 EOF first part passes no pending")
+
+
+    // ---- v1.10.2: no example report; timed-out write race;
+    //      >4M reorder; Settings Support section ----
+    // Example/sample crash report completely gone (user).
+    val crash1102 = java.io.File(
+        "src/com/sudopydev/glassreader/Crash.kt").readText()
+    val strings1102 = java.io.File(
+        "src/com/sudopydev/glassreader/Strings.kt").readText()
+    val main1102 = java.io.File(
+        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    check(!crash1102.contains("sampleReport") &&
+        !strings1102.contains("previewSample") &&
+        !strings1102.contains("copySample") &&
+        !main1102.contains("sampleActions"),
+        "1102 example crash report removed everywhere")
+    check(main1102.contains("crashGuardOn") &&
+        main1102.contains("crashContains") &&
+        main1102.contains("crashNever"),
+        "1102 crash empty state guard+status+contains kept")
+
+    // Timed-out write race: slow old write abandoned at the gate,
+    // fast newer save must land LAST. Simulated provider: a shared
+    // "file" string; old write blocks inside the writer lock.
+    val raceGate = SaveGate()
+    eq(raceGate.request(0), SaveGate.Decision.START, "1102 old save starts")
+    val oldToken = raceGate.token()
+    val file1102 = java.util.concurrent.atomic.AtomicReference("original")
+    val order1102 = java.util.Collections.synchronizedList(mutableListOf<String>())
+    val oldInside = java.util.concurrent.CountDownLatch(1)
+    val releaseOld = java.util.concurrent.CountDownLatch(1)
+    val oldThread = Thread {
+        WriteSerializer.run("content://doc/1",
+            { raceGate.isCurrent(oldToken) }) {
+            oldInside.countDown()
+            releaseOld.await() // hung provider write
+            file1102.set("OLD"); order1102.add("old")
+        }
+    }
+    oldThread.start(); oldInside.await()
+    // Watchdog abandons old at the gate; UI/gate unblock...
+    check(raceGate.abandonStale(SaveGate.TIMEOUT_MS + 1),
+        "1102 watchdog abandons hung save at gate")
+    eq(raceGate.request(SaveGate.TIMEOUT_MS + 2),
+        SaveGate.Decision.START, "1102 newer save starts after abandon")
+    val newToken = raceGate.token()
+    val newThread = Thread {
+        WriteSerializer.run("content://doc/1",
+            { raceGate.isCurrent(newToken) }) {
+            file1102.set("NEW"); order1102.add("new")
+        }
+    }
+    newThread.start()
+    Thread.sleep(150) // newer write must be queued behind old IO
+    eq(file1102.get(), "original",
+        "1102 newer write waits for actual old completion")
+    check(order1102.isEmpty(), "1102 nothing landed while old hung")
+    releaseOld.countDown() // old finally finishes, lands first...
+    oldThread.join(5000); newThread.join(5000)
+    eq(order1102.toList(), listOf("old", "new"),
+        "1102 writes serialized old then new")
+    eq(file1102.get(), "NEW",
+        "1102 newer save wins, stale write never overwrites")
+    check(!raceGate.isCurrent(oldToken) && raceGate.isCurrent(newToken),
+        "1102 stale completion still ignored at gate")
+    raceGate.finish()
+    // Superseded before write start: skipped entirely.
+    var skippedRan = false
+    val skipped = WriteSerializer.run("content://doc/1", { false }) {
+        skippedRan = true; "ran"
+    }
+    check(skipped == null && !skippedRan,
+        "1102 generation checked at write start, stale skipped")
+    // Different URI never blocks behind a hung write.
+    val otherInside = java.util.concurrent.CountDownLatch(1)
+    val releaseOther = java.util.concurrent.CountDownLatch(1)
+    val hungThread = Thread {
+        WriteSerializer.run("content://doc/hung", { true }) {
+            otherInside.countDown(); releaseOther.await()
+        }
+    }
+    hungThread.start(); otherInside.await()
+    eq(WriteSerializer.run("content://doc/2", { true }) { "copy" },
+        "copy", "1102 save-a-copy escapes hung URI")
+    releaseOther.countDown(); hungThread.join(5000)
+    val editor1102 = java.io.File(
+        "src/com/sudopydev/glassreader/Editor.kt").readText()
+    check(editor1102.contains("WriteSerializer.run(target.toString()") &&
+        editor1102.contains("{ saveGate.isCurrent(token) }"),
+        "1102 editor writes serialized per URI, generation at start")
+
+    // Reorder >4M chars: adjacency-preserving block swap. Sum/xor/
+    // pair/triple are IDENTICAL; only the position-weighted rolling
+    // hash differs — and the exact baseline is over the 4M cap, so
+    // the fingerprint alone must (and does) detect it.
+    val blockA = "a".repeat(2_100_000)
+    val blockB = "b".repeat(2_100_000)
+    val big1102 = "xy" + blockA + "xy" + blockB + "xy"
+    val bigSwapped = "xy" + blockB + "xy" + blockA + "xy"
+    check(big1102.length > DirtyTracker.MAX_EXACT_BASELINE_CHARS,
+        "1102 reorder fixture over 4M cap")
+    val fpBig = Fingerprint.of(big1102)
+    val fpSwap = Fingerprint.of(bigSwapped)
+    check(fpBig.length == fpSwap.length && fpBig.sum == fpSwap.sum &&
+        fpBig.xor == fpSwap.xor && fpBig.pair == fpSwap.pair &&
+        fpBig.triple == fpSwap.triple,
+        "1102 adjacency-preserving swap invisible to old mixes")
+    check(fpBig.rolling != fpSwap.rolling,
+        "1102 rolling hash sees >4M reorder")
+    val bigTracker = DirtyTracker(); bigTracker.reset(big1102)
+    check(!bigTracker.isDirty, "1102 big baseline clean")
+    bigTracker.setCurrent(bigSwapped)
+    check(bigTracker.isDirty, "1102 >4M reorder dirty by fingerprint")
+    check(bigTracker.isDirtyExact(bigSwapped),
+        "1102 >4M reorder leave warning fires (no exact cap gate)")
+    bigTracker.setCurrent(big1102)
+    check(!bigTracker.isDirty, "1102 big undo back clean")
+    // Watcher-style incremental edits on the >4M text: replace block
+    // A with B, then block B with A (chunk windows like the watcher).
+    val inc1102 = DirtyTracker(); inc1102.reset(big1102)
+    val rangeA = inc1102.chunkRangeFor(2, blockA.length)
+    val winA = bigSwapped.substring(rangeA.first,
+        rangeA.second) // same length swap: window aligns
+    inc1102.edit(blockA, blockB, before = "y", after = "x",
+        window = winA, windowStart = rangeA.first)
+    check(inc1102.isDirty, "1102 incremental big edit dirty")
+    val posB = 2 + blockA.length + 2
+    val rangeB = inc1102.chunkRangeFor(posB, blockB.length)
+    val winB = bigSwapped.substring(rangeB.first, rangeB.second)
+    inc1102.edit(blockB, blockA, before = "y", after = "x",
+        window = winB, windowStart = rangeB.first)
+    check(inc1102.isDirty, "1102 incremental >4M reorder still dirty")
+    check(inc1102.isDirtyExact(bigSwapped),
+        "1102 incremental >4M reorder exact-path dirty")
+    // Incremental rolling equals full recompute after small edits.
+    val small1102 = DirtyTracker(); small1102.reset("hello world, hello ClearRead")
+    val rangeS = small1102.chunkRangeFor(6, 5)
+    small1102.edit("world", "there", before = "o ", after = ", ",
+        window = "hello there, hello ClearRead".substring(
+            rangeS.first, rangeS.second), windowStart = rangeS.first)
+    check(small1102.isDirty, "1102 small watcher edit dirty")
+    small1102.setCurrent("hello world, hello ClearRead")
+    check(!small1102.isDirty, "1102 small revert clean")
+    check(editor1102.contains("tracker.chunkRangeFor(a, b)") &&
+        editor1102.contains("window = window, windowStart = editWinStart"),
+        "1102 watcher supplies chunk window to tracker")
+
+    // Settings Support section + footer (reference adapted).
+    val home1102 = java.io.File(
+        "src/com/sudopydev/glassreader/Home.kt").readText()
+    check(home1102.contains("sectionLabel(Strings[\"support\"])") &&
+        home1102.contains("supportRow(Strings[\"whatsNew\"], external = true)") &&
+        home1102.contains("supportRow(Strings[\"helpCenter\"], external = true)") &&
+        home1102.contains("supportRow(Strings[\"sendFeedback\"], external = false)") &&
+        home1102.contains("supportRow(Strings[\"legal\"], external = false)"),
+        "1102 support card rows arrows/chevrons")
+    check(home1102.contains("SupportLinks.ISSUE_CHOOSER") &&
+        home1102.contains("showWhatsNew()") &&
+        home1102.contains("showHelpCenter()") &&
+        home1102.contains("showLegal()"),
+        "1102 support destinations wired")
+    check(home1102.contains("getIdentifier(\"ic_launcher\"") &&
+        home1102.contains("appVersionName() + \" (\" + appVersionCode()"),
+        "1102 footer icon + version (code)")
+    eq(SupportLinks.REPO, "https://github.com/sudo-py-dev/clearread",
+        "1102 support repo link")
+    eq(SupportLinks.ISSUE_CHOOSER,
+        "https://github.com/sudo-py-dev/clearread/issues/new/choose",
+        "1102 feedback issue chooser link")
+    check(Strings.parityOk(), "1102 HE/EN parity support strings")
+    val wasHe1102 = Strings.hebrew
+    Strings.hebrew = false
+    eq(Strings["whatsNew"], "What's new", "1102 whatsNew EN")
+    eq(Strings["support"], "Support", "1102 support EN")
+    check(Strings["changelogBody"].contains("1.10.2") &&
+        Strings["legalBody"].contains("MIT") &&
+        Strings["helpBody"].contains("Crash reports"),
+        "1102 support page bodies EN")
+    Strings.hebrew = true
+    check(Strings["whatsNew"].isNotBlank() &&
+        Strings["helpCenter"].isNotBlank() &&
+        Strings["sendFeedback"].isNotBlank() &&
+        Strings["legal"].isNotBlank() &&
+        Strings["changelogBody"].contains("1.10.2"),
+        "1102 support strings HE present")
+    Strings.hebrew = wasHe1102
+    val glass1102 = java.io.File(
+        "src/com/sudopydev/glassreader/Glass.kt").readText()
+    check(glass1102.contains("\"external\" to \"M9 5v2h6.59") &&
+        glass1102.contains("\"external\")) scaleX = -1f"),
+        "1102 external arrow icon + RTL mirror")
 
     println("checks=$checks failures=$failures")
 

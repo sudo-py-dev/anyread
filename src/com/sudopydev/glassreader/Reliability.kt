@@ -11,17 +11,28 @@ import java.nio.charset.CodingErrorAction
  * tests, not by hope. UI files only wire these rules to views.
  */
 
-/** Order-sensitive text fingerprint (v1.10.1): length + multiset
- *  mixes + adjacent-pair and triple mixes. The old position-
- *  independent fingerprint could not see a pure reorder (same
- *  characters, new order), so cut/paste reordering skipped the
- *  unsaved-changes warning. Pair/triple mixes change whenever
- *  adjacency changes, and DirtyTracker additionally keeps the exact
- *  baseline text (bounded) for an exact compare on leave/share.
- *  Maintained incrementally in O(changed chars) per keystroke. */
+/** Order-sensitive text fingerprint (v1.10.1 pair/triple mixes,
+ *  v1.10.2 position-weighted rolling hash): length + multiset mixes
+ *  + adjacent-pair/triple mixes + rolling = sum of mix(c_i) * BASE^i.
+ *  Pair/triple mixes miss an adjacency-preserving reorder (swap two
+ *  equal-length blocks between identical boundary chars: same
+ *  characters, same adjacencies, new order) — and the exact-baseline
+ *  compare that used to catch it was capped at 4M chars, so a big
+ *  file reorder could skip the unsaved-changes warning. The rolling
+ *  hash weights every character by its position, so ANY reorder
+ *  changes it, at any size; the fingerprint alone is the gate now
+ *  (exact compare is only belt-and-suspenders when retained).
+ *  Maintained incrementally: DirtyTracker keeps per-chunk polynomial
+ *  hashes, an edit re-chunks only the watcher-supplied window around
+ *  it, and the total is recombined in O(chunks) per edit. */
 data class Fingerprint(val length: Int, val sum: Long, val xor: Long,
-                       val pair: Long = 0L, val triple: Long = 0L) {
+                       val pair: Long = 0L, val triple: Long = 0L,
+                       val rolling: Long = 0L) {
+    /** One sequence segment: polynomial hash sum of mix(c_t)*BASE^t. */
+    data class Chunk(val length: Int, val hash: Long)
     companion object {
+        const val BASE = 1099511628211L // FNV prime, odd
+        const val CHUNK_CHARS = 8192
         fun mix(c: Char): Long {
             var x = c.code.toLong() - 7046029254386353131L // splitmix64 gamma
             x = (x xor (x ushr 30)) * -4658895280553007687L
@@ -42,11 +53,48 @@ data class Fingerprint(val length: Int, val sum: Long, val xor: Long,
                 triple += mixTriple(text[i], text[i + 1], text[i + 2])
             return pair to triple
         }
+        fun powBase(exp: Int): Long {
+            var result = 1L; var base = BASE; var e = exp
+            while (e > 0) {
+                if (e and 1 == 1) result *= base
+                base *= base; e = e ushr 1
+            }
+            return result
+        }
+        /** Polynomial hash of text[from, to), positions relative to from. */
+        fun poly(text: CharSequence, from: Int = 0,
+                 to: Int = text.length): Long {
+            var hash = 0L; var pow = 1L
+            for (i in from until to) { hash += mix(text[i]) * pow; pow *= BASE }
+            return hash
+        }
+        fun chunkify(text: CharSequence): MutableList<Chunk> {
+            val chunks = mutableListOf<Chunk>()
+            var i = 0
+            while (i < text.length) {
+                val end = minOf(i + CHUNK_CHARS, text.length)
+                chunks.add(Chunk(end - i, poly(text, i, end)))
+                i = end
+            }
+            return chunks
+        }
+        /** Whole-sequence rolling hash recombined from chunk hashes:
+         *  chunk j sits at offset sum of previous lengths, so its
+         *  contribution is BASE^offset * chunk.hash. */
+        fun totalRolling(chunks: List<Chunk>): Long {
+            var total = 0L; var pow = 1L
+            for (chunk in chunks) {
+                total += pow * chunk.hash
+                pow *= powBase(chunk.length)
+            }
+            return total
+        }
         fun of(text: CharSequence): Fingerprint {
             var sum = 0L; var xor = 0L
             for (i in text.indices) { val m = mix(text[i]); sum += m; xor = xor xor m }
             val (pair, triple) = windowOrder(text)
-            return Fingerprint(text.length, sum, xor, pair, triple)
+            return Fingerprint(text.length, sum, xor, pair, triple,
+                poly(text))
         }
     }
 }
@@ -60,13 +108,24 @@ class DirtyTracker {
     /** Restored dirty buffer whose original is unknown: force dirty
      *  until the next successful save sets a real baseline. */
     var forceDirty = false
-    // Exact baseline for the leave/share compare, bounded: a
-    // reference to the loaded/saved string (no copy) or, while
+    // Exact baseline for the leave/share compare, bounded for memory:
+    // a reference to the loaded/saved string (no copy) or, while
     // streaming, an append-built copy only while it stays small.
+    // v1.10.2: this is NO LONGER the gate — the rolling fingerprint
+    // detects reorders at any size; exact compare only adds a check
+    // when the baseline happens to be retained.
     private var baselineText: String? = ""
     private var baselineBuilder: StringBuilder? = null
     private var currentTail = ""   // last <=64 chars of current
     private var baselineTail = ""  // last <=2 chars of baseline
+    // Chunk hashes backing the rolling hash (current + baseline).
+    private var chunks = mutableListOf<Fingerprint.Chunk>()
+    private var baselineChunks = mutableListOf<Fingerprint.Chunk>()
+    /** False only if an edit arrived without its watcher window
+     *  (legacy/test path): rolling is then excluded from compare
+     *  until the next reset/setCurrent/append rebuilds it. The app
+     *  watcher always supplies the window. */
+    private var rollingValid = true
 
     companion object { const val MAX_EXACT_BASELINE_CHARS = 4_000_000 }
 
@@ -75,6 +134,9 @@ class DirtyTracker {
 
     fun reset(text: CharSequence) {
         baseline = Fingerprint.of(text); current = baseline; forceDirty = false
+        chunks = Fingerprint.chunkify(text)
+        baselineChunks = chunks.toMutableList()
+        rollingValid = true
         baselineText = if (text.length <= MAX_EXACT_BASELINE_CHARS)
             text.toString() else null
         baselineBuilder = null
@@ -83,19 +145,90 @@ class DirtyTracker {
     /** Full recompute (setText / undo / redo): O(n), once per action. */
     fun setCurrent(text: CharSequence) {
         current = Fingerprint.of(text); currentTail = tailOf(text)
+        chunks = Fingerprint.chunkify(text); rollingValid = true
+    }
+
+    /** Old-text range [start, end) of the chunks an edit at [pos]
+     *  removing [removedLen] chars touches. The watcher extracts the
+     *  same range from the NEW text (end shifted by the length
+     *  delta) and passes it as the edit window, so only those chunks
+     *  are re-hashed — O(window + chunks), never O(file). */
+    fun chunkRangeFor(pos: Int, removedLen: Int): Pair<Int, Int> {
+        if (chunks.isEmpty()) return 0 to 0
+        var offset = 0; var start = 0; var end = current.length
+        var foundStart = false
+        for (chunk in chunks) {
+            val chunkEnd = offset + chunk.length
+            if (!foundStart && pos < chunkEnd) { start = offset; foundStart = true }
+            if (pos + removedLen <= chunkEnd) { end = chunkEnd; break }
+            offset = chunkEnd
+        }
+        if (!foundStart) start = offset // pos at/past end: last chunk
+        if (pos + removedLen > current.length) end = current.length
+        return start to end
+    }
+
+    /** Replace chunks overlapping old range [windowStart, endOld)
+     *  with chunks of the new-text [window] and recombine rolling. */
+    private fun applyWindow(window: CharSequence, windowStart: Int,
+                            endOld: Int) {
+        val kept = mutableListOf<Fingerprint.Chunk>()
+        var offset = 0; var inserted = false
+        for (chunk in chunks) {
+            val chunkEnd = offset + chunk.length
+            when {
+                chunkEnd <= windowStart -> kept.add(chunk)
+                offset >= endOld -> {
+                    if (!inserted) { kept.addAll(Fingerprint.chunkify(window)); inserted = true }
+                    kept.add(chunk)
+                }
+                // overlapping chunk: dropped, window replaces it
+            }
+            offset = chunkEnd
+        }
+        if (!inserted) kept.addAll(Fingerprint.chunkify(window))
+        chunks = kept
+        current = current.copy(rolling = Fingerprint.totalRolling(chunks))
+        rollingValid = true
+    }
+
+    /** Append [seg] to a chunk list (streaming), merging into the
+     *  last chunk via its polynomial hash — no content needed. */
+    private fun appendChunks(list: MutableList<Fingerprint.Chunk>,
+                             seg: CharSequence) {
+        var i = 0
+        val last = list.lastOrNull()
+        if (last != null && last.length < Fingerprint.CHUNK_CHARS &&
+            seg.isNotEmpty()) {
+            val take = minOf(Fingerprint.CHUNK_CHARS - last.length, seg.length)
+            list[list.lastIndex] = Fingerprint.Chunk(
+                last.length + take,
+                last.hash + Fingerprint.powBase(last.length) *
+                    Fingerprint.poly(seg, 0, take))
+            i = take
+        }
+        while (i < seg.length) {
+            val end = minOf(i + Fingerprint.CHUNK_CHARS, seg.length)
+            list.add(Fingerprint.Chunk(end - i, Fingerprint.poly(seg, i, end)))
+            i = end
+        }
     }
 
     /**
      * One edit: [removed] replaced by [inserted] at some position.
      * [before]/[after] are up to 2 chars of context on each side of
      * the replaced region (from the TextWatcher), so pair/triple
-     * order mixes update exactly across the boundaries. A pure
-     * reorder (cut/paste, drag) therefore registers dirty.
+     * order mixes update exactly across the boundaries.
+     * [window]/[windowStart]: new text covering the chunks the edit
+     * touched (see [chunkRangeFor]) so the position-weighted
+     * rolling hash updates incrementally — a pure reorder (cut/
+     * paste, drag, block swap) registers dirty at ANY file size.
      * [newTail], when given, is the editor's new last <=64 chars.
      */
     fun edit(removed: CharSequence, inserted: CharSequence,
              before: CharSequence = "", after: CharSequence = "",
-             newTail: String? = null) {
+             newTail: String? = null,
+             window: CharSequence? = null, windowStart: Int = -1) {
         var sum = current.sum; var xor = current.xor
         for (i in removed.indices) {
             val m = Fingerprint.mix(removed[i]); sum -= m; xor = xor xor m
@@ -112,26 +245,58 @@ class DirtyTracker {
         current = Fingerprint(
             current.length - removed.length + inserted.length, sum, xor,
             current.pair - oldPair + newPair,
-            current.triple - oldTriple + newTriple)
+            current.triple - oldTriple + newTriple,
+            current.rolling)
+        if (window != null && windowStart >= 0) {
+            val endOld = windowStart + window.length -
+                (inserted.length - removed.length)
+            applyWindow(window, windowStart, endOld)
+        } else rollingValid = false
         if (newTail != null) currentTail = newTail
     }
 
     /** Append at the end (streamed chunk joining the editor). */
     fun addSegment(seg: CharSequence) {
+        val wasValid = rollingValid
         edit("", seg, before = currentTail.takeLast(2))
+        appendChunks(chunks, seg)
+        current = current.copy(rolling = Fingerprint.totalRolling(chunks))
+        rollingValid = wasValid
         currentTail = tailOf(currentTail + seg.toString())
     }
-    /** Remove a suffix segment (legacy/test path; watcher uses edit). */
+    /** Remove a suffix segment (legacy/test path; watcher uses edit).
+     *  Chunk hashes truncate exactly: the removed suffix's polynomial
+     *  contribution is subtracted from the partial chunk. */
     fun removeSegment(seg: CharSequence) {
         val before = if (currentTail.endsWith(seg.toString()))
             currentTail.dropLast(seg.length).takeLast(2) else ""
+        val wasValid = rollingValid
         edit(seg, "", before = before)
+        var remaining = seg.length
+        var segEnd = seg.length
+        while (remaining > 0 && chunks.isNotEmpty()) {
+            val last = chunks.last()
+            if (last.length <= remaining) {
+                chunks.removeAt(chunks.lastIndex)
+                remaining -= last.length; segEnd -= last.length
+            } else {
+                val keepLen = last.length - remaining
+                val removedHash = Fingerprint.poly(
+                    seg, segEnd - remaining, segEnd)
+                chunks[chunks.lastIndex] = Fingerprint.Chunk(keepLen,
+                    last.hash - Fingerprint.powBase(keepLen) * removedHash)
+                remaining = 0
+            }
+        }
+        current = current.copy(rolling = Fingerprint.totalRolling(chunks))
+        rollingValid = wasValid
         if (currentTail.endsWith(seg.toString()))
             currentTail = currentTail.dropLast(seg.length)
     }
     /** A save of [snapshot] succeeded: baseline is that snapshot. */
     fun markSaved(snapshot: CharSequence) {
         baseline = Fingerprint.of(snapshot); forceDirty = false
+        baselineChunks = Fingerprint.chunkify(snapshot)
         baselineText = if (snapshot.length <= MAX_EXACT_BASELINE_CHARS)
             snapshot.toString() else null
         baselineBuilder = null
@@ -150,9 +315,11 @@ class DirtyTracker {
         val newWindow = baselineTail + seg.toString()
         val (oldPair, oldTriple) = Fingerprint.windowOrder(oldWindow)
         val (newPair, newTriple) = Fingerprint.windowOrder(newWindow)
+        appendChunks(baselineChunks, seg)
         baseline = Fingerprint(baseline.length + seg.length, sum, xor,
             baseline.pair - oldPair + newPair,
-            baseline.triple - oldTriple + newTriple)
+            baseline.triple - oldTriple + newTriple,
+            Fingerprint.totalRolling(baselineChunks))
         baselineTail = newWindow.takeLast(2)
         // Keep the exact baseline while it stays bounded.
         val exact = baselineText
@@ -164,15 +331,25 @@ class DirtyTracker {
             } else { baselineText = null; baselineBuilder = null }
         }
     }
-    val isDirty: Boolean get() = forceDirty || current != baseline
-    /** Exact dirty check for leave/share/state: compares against the
-     *  retained baseline text when available, so even a reorder that
-     *  preserved every pair/triple mix cannot skip the warning. */
+    private fun fingerprintDirty(): Boolean =
+        current.length != baseline.length || current.sum != baseline.sum ||
+            current.xor != baseline.xor || current.pair != baseline.pair ||
+            current.triple != baseline.triple ||
+            (rollingValid && current.rolling != baseline.rolling)
+    val isDirty: Boolean get() = forceDirty || fingerprintDirty()
+    /** Dirty check for leave/share/state. The rolling fingerprint is
+     *  the gate at any size (v1.10.2); the retained exact baseline,
+     *  when available, is an additional check — never a cap that
+     *  lets a >4M reorder through. */
     fun isDirtyExact(currentText: CharSequence): Boolean {
         if (forceDirty) return true
+        // Retained exact baseline is authoritative for the passed
+        // text; past the retention cap the rolling fingerprint
+        // (maintained incrementally from the same edits) is the
+        // gate — a >4M reorder cannot slip through either way.
         val exact = baselineText
         if (exact != null) return currentText.toString() != exact
-        return current != baseline
+        return fingerprintDirty()
     }
     val length: Int get() = current.length
 }
@@ -234,6 +411,44 @@ class SaveGate {
     val hasQueued: Boolean @Synchronized get() = queued
 
     companion object { const val TIMEOUT_MS = 120_000L }
+}
+
+/** Actual-write serialization per URI (v1.10.2). The SaveGate
+ *  watchdog abandons a hung save so the gate/UI unblock — but the
+ *  abandoned write may still be running in the provider and finish
+ *  LATER. Without this, that stale write landing after a newer save
+ *  overwrites the newer content with old text. Here the per-URI
+ *  lock is held until the IO truly ends (open/write/verify/close),
+ *  whatever the gate did: a newer write to the same URI queues
+ *  behind actual completion and therefore always lands last.
+ *  Generation is checked at write START (after the lock is held):
+ *  a write that was abandoned/superseded before it began is skipped
+ *  entirely (returns null) instead of writing stale text. Global
+ *  (not per-editor) so leave+reopen of the same URI still serializes.
+ *  Different URIs never block each other (Save-a-copy escapes a
+ *  hung provider). */
+object WriteSerializer {
+    private class Slot { var users = 0 }
+    private val slots = HashMap<String, Slot>()
+
+    /** Run [block] holding [key]'s writer lock. Returns null without
+     *  running [block] when [stillCurrent] is false at write start. */
+    fun <T> run(key: String, stillCurrent: () -> Boolean,
+                block: () -> T): T? {
+        val slot = synchronized(slots) {
+            slots.getOrPut(key) { Slot() }.also { it.users++ }
+        }
+        try {
+            synchronized(slot) {
+                if (!stillCurrent()) return null
+                return block()
+            }
+        } finally {
+            synchronized(slots) {
+                if (--slot.users == 0) slots.remove(key)
+            }
+        }
+    }
 }
 
 /** Internal text transport (v1.10.1): drafts/restored buffers and

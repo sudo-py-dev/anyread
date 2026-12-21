@@ -655,6 +655,8 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
     var removedSegment: CharSequence = ""
     var editBefore: CharSequence = ""
     var editAfter: CharSequence = ""
+    var editWinStart = 0
+    var editWinEndOld = 0
     var lastEditStart = 0
     edit.addTextChangedListener(object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
@@ -668,6 +670,10 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
             editAfter = if (s != null && a + b < s.length)
                 s.subSequence(a + b, minOf(a + b + 2, s.length)) else ""
             lastEditStart = a
+            // Chunk range the edit touches (v1.10.2 rolling hash):
+            // the new-text window over it re-hashes only those chunks.
+            val range = tracker.chunkRangeFor(a, b)
+            editWinStart = range.first; editWinEndOld = range.second
         }
         override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
             // One-shot insertion of the placeholder into an empty
@@ -681,8 +687,11 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
                     s.subSequence(a, minOf(a + c, s.length)) else ""
                 val newTail = s.subSequence(
                     maxOf(0, s.length - 64), s.length).toString()
+                val window = s.subSequence(editWinStart,
+                    minOf(editWinEndOld + (c - b), s.length)).toString()
                 tracker.edit(removedSegment, inserted,
-                    editBefore, editAfter, newTail)
+                    editBefore, editAfter, newTail,
+                    window = window, windowStart = editWinStart)
             }
         }
         override fun afterTextChanged(s: Editable?) {
@@ -824,6 +833,15 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
             var externalChanged = false
             var newName: String? = null
             var metaAfter: Pair<Long, Long>? = null
+            // Serialize ACTUAL writes per URI (v1.10.2): the watchdog
+            // may abandon this save at the gate, but the writer lock
+            // is held until this IO truly ends, so a newer save to
+            // the same URI queues behind it and lands last — a stale
+            // write finishing late can never overwrite newer text.
+            // Generation checked at write start: superseded before
+            // starting = skipped entirely (null, UI ignores stale).
+            WriteSerializer.run(target.toString(),
+                { saveGate.isCurrent(token) }) {
             try {
                 if (!isNew && !forceOverwrite && state.uri == target) {
                     val (sz, mt) = fileMeta(target)
@@ -880,6 +898,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
                 failure = e.message
             } catch (e: OutOfMemoryError) {
                 failure = "Out of memory"
+            }
             }
             ui.post {
                 // Abandoned (timed out) save finishing late: it must

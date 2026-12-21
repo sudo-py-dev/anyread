@@ -99,6 +99,7 @@ object Icons {
         "list" to "M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z",
         "fit" to "M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z",
         "rotate" to "M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z",
+        "external" to "M9 5v2h6.59L5 17.59 6.41 19 17 8.41V15h2V5H9z",
         "moon" to "M12 3c.46 0 .92.04 1.36.1C12.18 4.02 11.5 5.4 11.5 7c0 3.31 2.69 6 6 6 1.6 0 2.98-.68 3.9-1.86.06.44.1.9.1 1.36 0 5.25-4.25 9.5-9.5 9.5S2.5 17.75 2.5 12.5 6.75 3 12 3z"
     )
     private val cache = java.util.concurrent.ConcurrentHashMap<String, Path>()
@@ -226,7 +227,7 @@ class IconView(context: Context, private val icon: String, private val color: In
     init {
         // Directional glyphs mirror in RTL (back/chevrons are flipped
         // by their holders; undo/redo/wrap flip here, everywhere).
-        if (Strings.hebrew && icon in setOf("undo", "redo", "wrap")) scaleX = -1f
+        if (Strings.hebrew && icon in setOf("undo", "redo", "wrap", "external")) scaleX = -1f
     }
     override fun onDraw(canvas: Canvas) {
         // Material glyphs carry their own padding on the 24 grid; draw at
