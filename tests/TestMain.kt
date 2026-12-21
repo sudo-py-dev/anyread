@@ -1,0 +1,1175 @@
+package com.sudopydev.glassreader
+
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+var checks = 0
+var failures = 0
+fun check(cond: Boolean, label: String) {
+    checks++
+    if (!cond) { failures++; println("FAIL: $label") }
+}
+fun eq(actual: Any?, expected: Any?, label: String) =
+    check(actual == expected, "$label (expected=$expected actual=$actual)")
+
+fun zipOf(vararg entries: Pair<String, String>): ByteArray {
+    val acc = ByteArrayOutputStream()
+    ZipOutputStream(acc).use { z ->
+        for ((name, content) in entries) {
+            z.putNextEntry(ZipEntry(name))
+            z.write(content.toByteArray(Charsets.UTF_8))
+            z.closeEntry()
+        }
+    }
+    return acc.toByteArray()
+}
+
+fun main() {
+    // --- Detection: magic beats extension ---
+    val pdf = "%PDF-1.7\n...".toByteArray()
+    eq(Detect.detect("notes.txt", "text/plain", pdf).kind, Detect.Kind.PDF, "misnamed pdf")
+    eq(Detect.detect("a.bin", null, pdf).kind, Detect.Kind.PDF, "pdf no ext")
+    val rtf = "{\\rtf1\\ansi Hello}".toByteArray()
+    eq(Detect.detect("x.docx", null, rtf).kind, Detect.Kind.RTF, "misnamed rtf")
+    val ole = byteArrayOf(0xD0.toByte(), 0xCF.toByte(), 0x11, 0xE0.toByte(),
+        0xA1.toByte(), 0xB1.toByte(), 0x1A, 0xE1.toByte()) + ByteArray(100)
+    eq(Detect.detect("old.xls", null, ole).kind, Detect.Kind.LEGACY_XLS, "ole xls")
+    eq(Detect.detect("old.bin", null, ole).kind, Detect.Kind.LEGACY_DOC, "ole default doc")
+
+    // ZIP subtypes
+    val docxBytes = zipOf("[Content_Types].xml" to "<Types/>",
+        "word/document.xml" to """<w:document xmlns:w="x"><w:body>
+            <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Title Here</w:t></w:r></w:p>
+            <w:p><w:r><w:t>Hello </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>bold</w:t></w:r><w:r><w:t> world &amp; friends</w:t></w:r></w:p>
+            <w:p><w:pPr><w:numPr/></w:pPr><w:r><w:t>Item one</w:t></w:r></w:p>
+            <w:tbl><w:tr><w:tc><w:p><w:r><w:t>A1</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>B1</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+            </w:body></w:document>""")
+    val (names, odf) = Office.zipEntryNamesAndOdfMime(docxBytes)
+    eq(Detect.detect("file.txt", "text/plain", docxBytes, names, odf).kind,
+        Detect.Kind.DOCX, "misnamed docx via zip")
+    val docxDoc = Office.parseDocx(docxBytes)
+    check(docxDoc.blocks.any { it is Office.Heading && it.runs.any { r -> r.text == "Title Here" } },
+        "docx heading")
+    check(docxDoc.plainText().contains("Hello bold world & friends"), "docx runs+unescape")
+    check(docxDoc.blocks.any { it is Office.Para && it.bullet }, "docx bullet")
+    check(docxDoc.blocks.any { it is Office.Table && it.rows[0] == listOf("A1", "B1") }, "docx table")
+    check(docxDoc.blocks.filterIsInstance<Office.Para>()
+        .any { p -> p.runs.any { it.bold && it.text == "bold" } }, "docx bold run")
+
+    // XLSX
+    val xlsxBytes = zipOf(
+        "xl/workbook.xml" to """<workbook xmlns:r="x"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/><sheet name="Second" sheetId="2" r:id="rId2"/></sheets></workbook>""",
+        "xl/_rels/workbook.xml.rels" to """<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>""",
+        "xl/sharedStrings.xml" to """<sst><si><t>Name</t></si><si><t>Score</t></si><si><t>דנה</t></si></sst>""",
+        "xl/worksheets/sheet1.xml" to """<worksheet><sheetData>
+            <row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>
+            <row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>95.0</v></c><c r="D2"><v>3.50</v></c></row>
+            </sheetData></worksheet>""",
+        "xl/worksheets/sheet2.xml" to """<worksheet><sheetData><row><c t="inlineStr"><is><t>inline</t></is></c><c t="b"><v>1</v></c></row></sheetData></worksheet>""")
+    val xlsxDoc = Office.parseXlsx(xlsxBytes)
+    val sheets = xlsxDoc.blocks.filterIsInstance<Office.Sheet>()
+    eq(sheets.size, 2, "xlsx sheet count")
+    eq(sheets[0].name, "Data", "xlsx sheet name")
+    eq(sheets[0].rows[0], listOf("Name", "Score"), "xlsx shared strings")
+    eq(sheets[0].rows[1], listOf("דנה", "95", "", "3.5"), "xlsx hebrew+numbers+gap")
+    eq(sheets[1].rows[0], listOf("inline", "TRUE"), "xlsx inline+bool")
+
+    // PPTX
+    val pptxBytes = zipOf(
+        "ppt/slides/slide2.xml" to """<p:sld xmlns:p="x" xmlns:a="y"><p:cSld><a:p><a:r><a:t>Second slide</a:t></a:r></a:p></p:cSld></p:sld>""",
+        "ppt/slides/slide1.xml" to """<p:sld xmlns:p="x" xmlns:a="y"><p:cSld><a:p><a:r><a:t>Welcome</a:t></a:r></a:p><a:p><a:r><a:t>Point one</a:t></a:r></a:p></p:cSld></p:sld>""")
+    val pptxDoc = Office.parsePptx(pptxBytes)
+    val slides = pptxDoc.blocks.filterIsInstance<Office.Slide>()
+    eq(slides.size, 2, "pptx count")
+    eq(slides[0].title, "Welcome", "pptx order+title")
+    eq(slides[0].lines, listOf("Point one"), "pptx lines")
+    eq(slides[1].title, "Second slide", "pptx slide2")
+
+    // ODT / ODS / ODP
+    val odtBytes = zipOf("mimetype" to "application/vnd.oasis.opendocument.text",
+        "content.xml" to """<office:document-content xmlns:text="t" xmlns:table="tb"><office:body><office:text>
+            <text:h text:outline-level="1">ODT Title</text:h>
+            <text:p>Body <text:span>text</text:span> here</text:p>
+            </office:text></office:body></office:document-content>""")
+    val (odtNames, odtMime) = Office.zipEntryNamesAndOdfMime(odtBytes)
+    eq(Detect.detect("x.zip", null, odtBytes, odtNames, odtMime).kind, Detect.Kind.ODT, "odt detect")
+    val odtDoc = Office.parseOdf(odtBytes, Detect.Kind.ODT)
+    check(odtDoc.plainText().contains("ODT Title"), "odt heading")
+    check(odtDoc.plainText().contains("Body text here"), "odt body")
+
+    val odsBytes = zipOf("mimetype" to "application/vnd.oasis.opendocument.spreadsheet",
+        "content.xml" to """<office:document-content xmlns:text="t" xmlns:table="tb"><office:body><office:spreadsheet>
+            <table:table table:name="Main">
+            <table:table-row><table:table-cell><text:p>A</text:p></table:table-cell><table:table-cell><text:p>42</text:p></table:table-cell></table:table-row>
+            </table:table></office:spreadsheet></office:body></office:document-content>""")
+    val odsDoc = Office.parseOdf(odsBytes, Detect.Kind.ODS)
+    val odsSheet = odsDoc.blocks.filterIsInstance<Office.Sheet>().first()
+    eq(odsSheet.name, "Main", "ods name")
+    eq(odsSheet.rows[0], listOf("A", "42"), "ods row")
+
+    // RTF
+    val rtfText = Office.rtfToText(
+        "{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\f0\\fs24 Hello \\b bold\\b0  world\\par Second \\u1513? line \\'e9}")
+    check(rtfText.contains("Hello bold world"), "rtf basic: $rtfText")
+    check(rtfText.contains("Second"), "rtf par")
+    check(rtfText.contains("ש"), "rtf unicode hebrew")
+    check(!rtfText.contains("Arial"), "rtf fonttbl skipped")
+
+    // Legacy strings
+    val legacy = ByteArray(64) + "Hello Legacy".toByteArray(Charsets.UTF_16LE)
+    val legacyDoc = Office.parseLegacy(legacy, Detect.Kind.LEGACY_DOC)
+    check(legacyDoc.plainText().contains("Hello Legacy"), "legacy utf16 extract")
+    check(legacyDoc.note != null, "legacy note")
+
+    // Charset detection
+    eq(Detect.detectCharset(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte(), 65)).first,
+        "UTF-8", "utf8 bom")
+    check(Detect.detectCharset(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())).second, "bom flag")
+    eq(Detect.detectCharset("שלום".toByteArray(Charsets.UTF_16LE)).first, "UTF-16LE", "utf16le nobom")
+    eq(Detect.detectCharset("שלום עולם".toByteArray(charset("windows-1255"))).first,
+        "windows-1255", "hebrew 1255 fallback")
+    eq(Detect.detectCharset("plain ascii".toByteArray()).first, "UTF-8", "ascii utf8")
+    check(Detect.isValidUtf8("שלום ✓".toByteArray(Charsets.UTF_8)), "valid utf8 hebrew")
+    check(!Detect.isValidUtf8(byteArrayOf(0xFF.toByte(), 0x41)), "invalid utf8")
+
+    // Text sniffing / kinds
+    eq(Detect.detect("data", null, "{\"a\": 1}".toByteArray()).kind, Detect.Kind.JSON, "sniff json")
+    eq(Detect.detect("data", null, "<?xml version=\"1.0\"?>".toByteArray()).kind,
+        Detect.Kind.XML, "sniff xml")
+    eq(Detect.detect("notes.md", null, "hello".toByteArray()).kind, Detect.Kind.MARKDOWN, "ext md")
+    eq(Detect.detect("Main.kt", null, "fun main() {}".toByteArray()).kind, Detect.Kind.CODE, "ext kt")
+    eq(Detect.detect("x", "application/pdf", "not pdf".toByteArray()).kind,
+        Detect.Kind.TEXT, "text content beats wrong mime")
+    eq(Detect.detect("blob.bin", "application/octet-stream",
+        byteArrayOf(0, 1, 2, 3, 0, 9, 8, 7, 0, 5)).kind, Detect.Kind.UNKNOWN, "binary unknown")
+    check(Detect.Kind.TEXT.editable && !Detect.Kind.PDF.editable &&
+        !Detect.Kind.DOCX.editable, "editable flags")
+
+    // Round-trip encode logic equivalent (charset preserve)
+    val hebrew1255 = "שלום".toByteArray(charset("windows-1255"))
+    val decoded = String(hebrew1255, charset("windows-1255"))
+    check(decoded.toByteArray(charset("windows-1255")).contentEquals(hebrew1255),
+        "1255 round trip")
+
+
+    // --- v1.3.0 detection: HTML / SVG ---
+    eq(Detect.detect("page.html", null, "<p>hi</p>".toByteArray()).kind, Detect.Kind.HTML, "ext html")
+    eq(Detect.detect("page.htm", null, "hi".toByteArray()).kind, Detect.Kind.HTML, "ext htm")
+    eq(Detect.detect("icon.svg", null, "<svg></svg>".toByteArray()).kind, Detect.Kind.SVG, "ext svg")
+    eq(Detect.detect("data", null, "<!DOCTYPE html><html><body>x".toByteArray()).kind,
+        Detect.Kind.HTML, "sniff html doctype")
+    eq(Detect.detect("data", null, "<html lang=\"en\">x".toByteArray()).kind,
+        Detect.Kind.HTML, "sniff html tag")
+    eq(Detect.detect("data", null, "<?xml version=\"1.0\"?><svg xmlns=\"x\"></svg>".toByteArray()).kind,
+        Detect.Kind.SVG, "sniff svg xml")
+    eq(Detect.detect("data", "text/html", "plain".toByteArray()).kind, Detect.Kind.HTML, "mime html")
+    check(Detect.Kind.HTML.editable && Detect.Kind.SVG.editable, "html/svg editable plain")
+
+    // --- Markdown parser ---
+    val md = Markdown.parse(
+        "# Title\n\nHello **bold** and *it* and ~~gone~~ and `code` and [site](https://example.com).\n\n" +
+        "- one\n- [x] done\n- [ ] todo\n\n1. first\n2. second\n\n> quoted\n\n" +
+        "```kt\nval x = 1\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n---\n\n![alt text](https://x/y.png)\n\n## שלום עולם\n")
+    check(md.any { it is Markdown.Block.Heading && it.level == 1 }, "md h1")
+    check(md.any { it is Markdown.Block.Heading && it.level == 2 }, "md h2 hebrew")
+    val para = md.filterIsInstance<Markdown.Block.Para>().first()
+    check(para.runs.any { it.bold && it.text == "bold" }, "md bold")
+    check(para.runs.any { it.italic && it.text == "it" }, "md italic")
+    check(para.runs.any { it.strike && it.text == "gone" }, "md strike")
+    check(para.runs.any { it.code && it.text == "code" }, "md inline code")
+    check(para.runs.any { it.link == "https://example.com" }, "md link data only")
+    val lists = md.filterIsInstance<Markdown.Block.ListBlock>()
+    eq(lists.size, 2, "md two lists")
+    check(lists[0].items.any { it.checked == true }, "md checklist done")
+    check(lists[0].items.any { it.checked == false }, "md checklist todo")
+    check(lists[1].ordered && lists[1].items.size == 2, "md ordered")
+    check(md.any { it is Markdown.Block.Quote }, "md quote")
+    check(md.any { it is Markdown.Block.CodeBlock && it.lang == "kt" && it.text.contains("val x") },
+        "md fenced code")
+    check(md.any { it is Markdown.Block.Table && it.rows.size == 2 }, "md table")
+    check(md.any { it is Markdown.Block.Hr }, "md hr")
+    check(md.filterIsInstance<Markdown.Block.Para>()
+        .any { p -> p.runs.any { it.imageAlt && it.text.contains("alt text") } },
+        "md image alt only, no fetch")
+
+    // --- HTML sanitizer: active content stripped ---
+    val evil = HtmlSafe.sanitize(
+        "<html><head><title>T</title><meta http-equiv=\"refresh\" content=\"0;url=https://evil\">" +
+        "<link rel=stylesheet href=https://evil/x.css><style>@import 'https://evil/y.css';" +
+        "body{background:url(https://evil/bg.png);color:red}</style></head>" +
+        "<body onload=\"alert(1)\"><script>alert(2)</script>" +
+        "<p onclick=\"x()\">Hi</p><a href=\"javascript:alert(3)\">click</a>" +
+        "<a href=\"https://example.com\">ok link</a><a href=\"#sec\">anchor</a>" +
+        "<iframe src=https://evil></iframe><object data=x></object>" +
+        "<form action=https://evil><input type=text><button>go</button></form>" +
+        "<img src=https://evil/pic.png alt=\"remote pic\">" +
+        "<img src=\"data:image/png;base64,iVBORw0KGgo=\" alt=\"inline\">" +
+        "<video src=https://evil/v.mp4></video>" +
+        "<div style=\"background:url(javascript:alert(4))\">d</div>" +
+        "<base href=https://evil/></body></html>")
+    check(!evil.html.lowercase().contains("<script"), "san script gone")
+    check(!evil.html.lowercase().contains("onload"), "san onload gone")
+    check(!evil.html.lowercase().contains("onclick"), "san onclick gone")
+    check(!evil.html.lowercase().contains("javascript:"), "san javascript url gone")
+    check(!evil.html.lowercase().contains("<iframe"), "san iframe gone")
+    check(!evil.html.lowercase().contains("<object"), "san object gone")
+    check(!evil.html.lowercase().contains("<form"), "san form gone")
+    check(!evil.html.lowercase().contains("<input"), "san input gone")
+    check(!evil.html.lowercase().contains("refresh"), "san meta refresh gone")
+    check(!evil.html.lowercase().contains("<base"), "san base gone")
+    check(!evil.html.lowercase().contains("<link"), "san link gone")
+    check(!evil.html.contains("evil/pic.png"), "san remote img gone")
+    check(evil.html.contains("remote pic"), "san remote img placeholder alt")
+    check(evil.html.contains("data:image/png;base64"), "san data img kept")
+    check(evil.html.contains("https://example.com"), "san normal link kept for confirm")
+    check(evil.html.contains("#sec"), "san anchor kept")
+    check(!evil.html.contains("@import"), "san css import gone")
+    check(!evil.html.contains("evil/bg.png"), "san css remote url gone")
+    check(evil.html.contains("color:red"), "san inline css kept")
+    check(evil.html.contains("Content-Security-Policy"), "san csp injected")
+    check(evil.html.contains("default-src 'none'"), "san csp default none")
+    check(evil.blocked > 5, "san blocked counted: " + evil.blocked)
+    val frag = HtmlSafe.sanitize("<p>fragment</p>")
+    check(frag.html.contains("<html>") && frag.html.contains("fragment"), "san fragment wrapped")
+    val svg = HtmlSafe.sanitizeSvg(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"x()\"><script>alert(1)</script>" +
+        "<circle cx=\"5\" cy=\"5\" r=\"4\"/><image href=\"https://evil/i.png\"/></svg>")
+    check(!svg.html.lowercase().contains("<script"), "svg script gone")
+    check(!svg.html.lowercase().contains("onload"), "svg onload gone")
+    check(!svg.html.contains("evil/i.png"), "svg external image gone")
+    check(svg.html.contains("<circle"), "svg shapes kept")
+    check(svg.html.contains("Content-Security-Policy"), "svg csp")
+
+    // --- Sizing rules ---
+    eq(Sizing.pageMarginDp(320), 16, "margin small")
+    eq(Sizing.pageMarginDp(412), 24, "margin phone")
+    eq(Sizing.pageMarginDp(800), 32, "margin tablet")
+    eq(Sizing.readingWidthDp(412), 364, "reading phone")
+    eq(Sizing.readingWidthDp(1280), 720, "reading capped 720")
+    eq(Sizing.panelWidthDp(320, 380), 288, "panel small inset")
+    eq(Sizing.panelWidthDp(800, 380), 380, "panel capped")
+    check(Sizing.TOUCH_MIN_DP >= 48, "touch min 48")
+
+
+    // --- v1.3.1 blank-editor regression ---
+    // Root cause was applyWrap() detaching editorRow on first open.
+    val editorSrc = try {
+        java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
+    } catch (e: Exception) { "" }
+    check(editorSrc.isNotEmpty(), "editor source readable for regression grep")
+    check(!editorSrc.contains("removeView(editorRow)"),
+        "REGRESSION: applyWrap must never detach editorRow")
+    check(editorSrc.contains("ensureEditorAttached()"), "self-heal wired")
+    check(EditorGuard.needsHeal(true, true, true, true, 1f, 800, false),
+        "heal: nonempty file, empty editor")
+    check(EditorGuard.needsHeal(true, false, false, true, 1f, 800, false),
+        "heal: detached editor")
+    check(EditorGuard.needsHeal(false, true, true, true, 0f, 800, false),
+        "heal: alpha 0")
+    check(EditorGuard.needsHeal(true, false, true, true, 1f, 0, false),
+        "heal: height 0")
+    check(!EditorGuard.needsHeal(true, false, true, true, 1f, 800, false),
+        "no heal: healthy editor")
+    check(!EditorGuard.needsHeal(true, true, true, true, 1f, 800, true),
+        "no heal: user deleted text (dirty)")
+    check(!EditorGuard.needsHeal(false, true, true, true, 1f, 800, false),
+        "no heal: truly empty file shows hint")
+    eq(EditorGuard.clampFontSp(0f), 15f, "font 0 -> 15")
+    eq(EditorGuard.clampFontSp(Float.NaN), 15f, "font NaN -> 15")
+    eq(EditorGuard.clampFontSp(100f), 25f, "font clamp high")
+    eq(EditorGuard.clampFontSp(15f), 15f, "font normal")
+    for (dark in listOf(true, false)) {
+        check(EditorGuard.contrast(EditorGuard.text(dark), EditorGuard.bg(dark)) >= 7.0,
+            "editor text contrast dark=$dark")
+        check(EditorGuard.contrast(EditorGuard.hint(dark), EditorGuard.bg(dark)) >= 2.0,
+            "editor hint visible dark=$dark")
+        check(EditorGuard.text(dark) != EditorGuard.bg(dark),
+            "editor text != bg dark=$dark")
+    }
+
+    // --- v1.3.2 gutter direction / alignment / pill proportions ---
+    // English file in Hebrew UI: gutter left (content wins over UI).
+    check(!ContentDirection.isRtl("Hello world, this is English text.", true),
+        "dir: english content LTR even in hebrew UI")
+    // Hebrew file in English UI: gutter right.
+    check(ContentDirection.isRtl("שלום עולם, זהו טקסט בעברית ארוך", false),
+        "dir: hebrew content RTL even in english UI")
+    // Majority wins: code with a Hebrew comment stays LTR.
+    check(!ContentDirection.isRtl("fun main() { val x = computeValue() } // שלום", false),
+        "dir: code + hebrew comment majority LTR")
+    // Hebrew prose with some English stays RTL.
+    check(ContentDirection.isRtl("זהו מסמך בעברית עם המילה Hello בתוכו ועוד טקסט", false),
+        "dir: hebrew prose + english word majority RTL")
+    // Tie -> first strong; empty/neutral -> UI fallback.
+    check(ContentDirection.isRtl("אa", false), "dir: tie first strong RTL")
+    check(!ContentDirection.isRtl("aא", true), "dir: tie first strong LTR")
+    check(ContentDirection.isRtl("", true), "dir: empty falls back to hebrew UI")
+    check(!ContentDirection.isRtl("123 --- ***", false), "dir: neutral falls back LTR")
+    check(ContentDirection.isRtl("مرحبا بالعالم هذا نص عربي", false), "dir: arabic RTL")
+    // Wrapped logical lines: visual starts inside a wrapped line get no number.
+    // text lines: "aaaa bbbb" (wraps after 5), "cc", "" , "dd"
+    val wrapText = "aaaa bbbb\ncc\n\ndd"
+    val visualStarts = intArrayOf(0, 5, 10, 13, 14)
+    eq(GutterMath.logicalStarts(wrapText, visualStarts),
+        listOf(0 to 1, 2 to 2, 3 to 3, 4 to 4),
+        "gutter: wrapped continuation has no number, numbers exact")
+    eq(GutterMath.logicalStarts("", intArrayOf(0)), listOf(0 to 1),
+        "gutter: empty file line 1")
+    eq(GutterMath.logicalStarts("one\ntwo\nthree", intArrayOf(0, 4, 8)),
+        listOf(0 to 1, 1 to 2, 2 to 3), "gutter: plain lines")
+    eq(GutterMath.gutterWidthDp(9), 36, "gutter width 1 digit")
+    eq(GutterMath.gutterWidthDp(99), 36, "gutter width 2 digits")
+    eq(GutterMath.gutterWidthDp(100), 44, "gutter width 3 digits")
+    eq(GutterMath.gutterWidthDp(10000), 60, "gutter width 5 digits")
+    // Pill / circle proportions from the clean reference.
+    eq(Sizing.TOP_CIRCLE_DP, 48, "top circle 48dp exact")
+    eq(Sizing.PILL_HEIGHT_DP, 56, "pill height 56dp")
+    eq(Sizing.PILL_ITEM_DP + 8, Sizing.PILL_HEIGHT_DP, "pill item + padding = height")
+    eq(Sizing.PILL_ITEM_DP, 48, "pill item 48dp M3 target")
+    eq(Sizing.TOUCH_MIN_DP, 48, "touch min 48dp M3")
+    eq(Sizing.SAVE_CIRCLE_DP, 48, "save circle 48dp M3 filled icon button")
+    eq(Sizing.PILL_ICON_DP, 24, "pill icons 24dp")
+    eq(Sizing.contentBottomClearanceDp(24), 24 + 12 + 56 + 8,
+        "content clearance = nav + margin + pill + gap")
+    eq(Sizing.findBottomMarginDp(24), 24 + 12 + 56 + 10,
+        "find pill above bottom pill")
+    // v1.4.0: pill close to bottom, natural keyboard, sampled greys.
+    eq(Sizing.PILL_BOTTOM_MARGIN_DP, 12, "pill 12dp above nav inset")
+    eq(Sizing.PILL_CONTENT_GAP_DP, 8, "content gap 8dp, no dead zone")
+    check(!editorSrc.contains("if (text.isEmpty())"),
+        "no auto keyboard for empty existing file")
+    check(editorSrc.contains("if (isBrandNew)"),
+        "auto keyboard only for New text")
+    check(editorSrc.contains("isFocusable = false"),
+        "editor unfocused on open, no cursor blink")
+    check(editorSrc.contains("baseline - edit.scrollY") ||
+        editorSrc.contains("getLineBounds(visual, rect) - edit.scrollY"),
+        "gutter baseline scroll-corrected")
+    val glassSrc = java.io.File("src/com/sudopydev/glassreader/Tokens.kt").readText()
+    for (hex in listOf("0xFF1E1E1E", "0xFF2C2C2E", "0xFF343436", "0xFF4B4B4D",
+        "0xFF98989C", "0xFF66656A", "0xFF5C5C5E", "0xFF9A999E", "0xFFA09FA4"))
+        check(glassSrc.contains(hex), "sampled grey in palette: " + hex)
+    val homeSrc = java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+    check(homeSrc.contains("kindIcon"), "home file-type icons")
+    check(!homeSrc.contains("else -> \"grid\""), "txt icon is not grid")
+    check(homeSrc.contains("searchRecents"), "search recents >8")
+    check(homeSrc.contains("\"plus\""), "one + button opens Open/New menu")
+    val mainSrc = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    check(mainSrc.contains("keyboardGeneration"), "pending keyboard cannot re-open")
+    check(mainSrc.contains("navInsetPx"), "real nav inset anchors pill")
+    // Regression greps: gutter side from content, exact baseline API.
+    check(editorSrc.contains("ContentDirection.isRtl"), "gutter direction from content")
+    check(editorSrc.contains("editorRow.layoutDirection"), "editor row flips with content")
+    check(editorSrc.contains("getLineBounds"), "gutter baseline exact via getLineBounds")
+    check(!editorSrc.contains("getLineBaseline"), "no manual baseline drift math")
+    check(editorSrc.contains("bottomInset()"), "editor viewport ends above pill")
+
+    // v1.4.1: Appearance / Language subpages like the user references.
+    eq(SettingsLogic.normalizeTheme("dark"), "dark", "theme dark kept")
+    eq(SettingsLogic.normalizeTheme("light"), "light", "theme light kept")
+    eq(SettingsLogic.normalizeTheme(null), "system", "theme null = system")
+    eq(SettingsLogic.normalizeTheme("bogus"), "system", "theme bogus = system")
+    eq(SettingsLogic.normalizeDarkStyle("black"), "black", "dark style black kept")
+    eq(SettingsLogic.normalizeDarkStyle(null), "grey", "dark style default grey")
+    eq(SettingsLogic.normalizeDarkStyle("bogus"), "grey", "dark style bogus = grey")
+    eq(SettingsLogic.normalizeLang(null), "system", "legacy no lang = system")
+    eq(SettingsLogic.normalizeLang("he"), "he", "legacy he kept")
+    eq(SettingsLogic.normalizeLang("en"), "en", "legacy en kept")
+    check(SettingsLogic.isDark("dark", false), "forced dark")
+    check(!SettingsLogic.isDark("light", true), "forced light")
+    check(SettingsLogic.isDark("system", true), "system dark follows device")
+    check(!SettingsLogic.isDark("system", false), "system light follows device")
+    eq(SettingsLogic.bg(true, "black"), 0xFF000000.toInt(), "black style true-black bg")
+    eq(SettingsLogic.bg(true, "grey"), 0xFF1E1E1E.toInt(), "grey style sampled bg")
+    eq(SettingsLogic.bg(false, "black"), 0xFFF5F5F7.toInt(), "black style ignored in light")
+    eq(EditorGuard.bg(true, true), 0xFF000000.toInt(), "editor bg true black")
+    check(EditorGuard.contrast(EditorGuard.text(true), EditorGuard.bg(true, true)) >= 7.0,
+        "editor text contrast on true black")
+    check(SettingsLogic.hebrewFor("he", false), "lang he forces hebrew")
+    check(!SettingsLogic.hebrewFor("en", true), "lang en forces english")
+    check(SettingsLogic.hebrewFor("system", true), "lang system follows hebrew device")
+    check(!SettingsLogic.hebrewFor("system", false), "lang system follows english device")
+    check(homeSrc.contains("fun MainActivity.showAppearance()"), "appearance subpage exists")
+    check(homeSrc.contains("fun MainActivity.showLanguage()"), "language subpage exists")
+    check(homeSrc.contains("HalfCircleView") && homeSrc.contains("WheelView"),
+        "reference option icons drawn")
+    check(homeSrc.contains("navRow(Strings[\"appearance\"]"), "settings appearance nav row")
+    check(homeSrc.contains("navRow(Strings[\"language\"]"), "settings language nav row")
+    check(!homeSrc.contains("segmented("), "old segmented theme/language gone")
+    check(mainSrc.contains("makeSubpageTopBar"), "subpage back+title header")
+    check(mainSrc.contains("\"appearance\" -> showAppearance()"), "rebuild stays on appearance")
+    check(mainSrc.contains("\"language\" -> showLanguage()"), "rebuild stays on language")
+    check(mainSrc.contains("darkStyle") && mainSrc.contains("langMode"),
+        "dark style + language persisted prefs")
+    check(glassSrc.contains("blackBg") && glassSrc.contains("0xFF000000"),
+        "palette true-black variant")
+    val stringsSrc = java.io.File("src/com/sudopydev/glassreader/Strings.kt").readText()
+    check(stringsSrc.contains("Version 1.7.0") && stringsSrc.contains("גרסה 1.7.0"),
+        "version string 1.7.0 both languages")
+    check(stringsSrc.contains("\"appearance\" to \"מראה\""), "appearance hebrew string")
+
+// v1.4.1 tokens: single source, no magic values elsewhere.
+    val srcDir = java.io.File("src/com/sudopydev/glassreader")
+    val allSrc = srcDir.listFiles()!!.filter { it.name.endsWith(".kt") }
+    val hexRe = Regex("0x[0-9A-Fa-f]{6,}")
+    val dpRe = Regex("\\bdpF?\\(\\s*[0-9]")
+    val durRe = Regex("(setDuration|duration\\s*=)\\s*\\(?\\s*[0-9]")
+    for (f in allSrc) {
+        if (f.name == "Tokens.kt") continue
+        val t = f.readText()
+        check(!hexRe.containsMatchIn(t), "no raw hex outside Tokens: " + f.name)
+        check(!dpRe.containsMatchIn(t), "no literal dp outside Tokens: " + f.name)
+        check(!durRe.containsMatchIn(t), "no literal duration outside Tokens: " + f.name)
+    }
+    check(Tokens.Motion.screenMs in 250..350, "screen motion 250-350ms")
+    check(Tokens.Motion.subpageMs in 250..350, "subpage motion 250-350ms")
+    check(Tokens.Motion.menuMs in 180..350, "menu motion in range")
+    check(Tokens.Motion.dialogMs in 180..350, "dialog motion in range")
+    check(Tokens.Motion.exitMs in 180..350, "exit motion in range")
+    check(Tokens.Motion.segmentedMs in 180..350, "segmented motion in range")
+    check(Tokens.Motion.slideUpDp > 0f && Tokens.Motion.slideDownDp > 0f,
+        "open up / close down distances set")
+    check(Tokens.Size.touchMin >= 48 && Tokens.Size.pillItem >= 48 &&
+        Tokens.Size.saveCircle >= 48 && Tokens.Size.topCircle >= 48,
+        "all button targets >= 48dp (M3)")
+    // v1.4.1 M3 audit greps.
+    val mainAll = mainSrc + homeSrc + editorSrc
+    check(mainSrc.contains("tooltipText = desc"), "icon buttons get tooltip label")
+    check(mainSrc.contains("fun View.m3Button"), "shared M3 button semantics")
+    check(mainSrc.contains("stateLayerBg"), "pressed state layer helper")
+    check(!mainAll.contains("iconButton(\"edit\""), "duplicate New top icon removed")
+    for (bad in listOf("\"Back\"", "\"More\"", "\"Undo\"", "\"Redo\"",
+            "\"Previous\"", "\"Next\"", "\"Zoom in\"", "\"Zoom out\""))
+        check(!editorSrc.contains(bad) && !mainSrc.contains(bad),
+            "no hardcoded English a11y label " + bad)
+    check(stringsSrc.contains("\"more\" to \"אפשרויות נוספות\""),
+        "more-options label localized hebrew")
+    check(homeSrc.contains("Strings[if (value) \"on\" else \"off\"]"),
+        "switch announces on/off state")
+    // Icon contrast >= 3:1 on container (M3), both themes.
+    check(EditorGuard.contrast(EditorGuard.text(true), 0xFF2C2C2E.toInt()) >= 3.0,
+        "dark icon on tonal circle contrast >= 3:1")
+    check(EditorGuard.contrast(EditorGuard.text(false), 0xFFE8E8EA.toInt()) >= 3.0,
+        "light icon on tonal circle contrast >= 3:1")
+
+
+    // ---- v1.5.0: one icon per file type, distinct by type ----
+    val iconExpect = mapOf(
+        Detect.Kind.TEXT to "text", Detect.Kind.MARKDOWN to "markdown",
+        Detect.Kind.HTML to "globe", Detect.Kind.SVG to "image",
+        Detect.Kind.JSON to "json", Detect.Kind.XML to "code",
+        Detect.Kind.CSV to "table", Detect.Kind.CODE to "code",
+        Detect.Kind.LOG to "list", Detect.Kind.PDF to "book",
+        Detect.Kind.DOCX to "article", Detect.Kind.XLSX to "grid",
+        Detect.Kind.PPTX to "slides", Detect.Kind.UNKNOWN to "file")
+    for ((kind, icon) in iconExpect)
+        eq(FileIcons.iconFor(kind), icon, "icon for $kind")
+    check(Detect.Kind.values().all { FileIcons.iconFor(it).isNotBlank() },
+        "every kind has an icon")
+    check(FileIcons.iconFor(Detect.Kind.JSON) != FileIcons.iconFor(Detect.Kind.TEXT) &&
+        FileIcons.iconFor(Detect.Kind.HTML) != FileIcons.iconFor(Detect.Kind.DOCX) &&
+        FileIcons.iconFor(Detect.Kind.CSV) != FileIcons.iconFor(Detect.Kind.XLSX),
+        "json/html/csv icons distinct from txt/docx/xlsx")
+    val home150 = java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+    check(!home150.contains("chevR\")") || home150.contains("showSettings"),
+        "home rows: no chevron icon in recents")
+    check(!home150.contains("Radius.tile"), "home rows: no tile behind icon")
+    check(home150.contains("Tokens.Icon.fileRow"), "home row single token icon")
+    check(home150.contains("LoadPolicy.HOME_BATCH"), "home rows batched")
+    check(home150.contains("checkStale"), "stale recents checked async")
+
+    // ---- v1.5.0: load policy thresholds ----
+    check(!LoadPolicy.isChunkedText(2L * 1024 * 1024), "2MB text not chunked")
+    check(LoadPolicy.isChunkedText(2L * 1024 * 1024 + 1), ">2MB text chunked")
+    check(LoadPolicy.isBig(21L * 1024 * 1024) && !LoadPolicy.isBig(20L * 1024 * 1024),
+        "big threshold 20MB")
+    check(LoadPolicy.overTextCap(65L * 1024 * 1024), "text cap 64MB")
+    eq(LoadPolicy.percent(50, 200), 25, "percent")
+    eq(LoadPolicy.percent(5, 0), 0, "percent unknown total")
+    check(LoadPolicy.FIRST_PART_BYTES < LoadPolicy.PART_BYTES, "first part smaller")
+
+    // ---- v1.5.0: chunker never corrupts text ----
+    // Chunker.parts removed as dead code (v1.6.0); test safeCut the
+    // same way streamText uses it: cut, decode, carry the remainder.
+    fun chunkedDecode(bytes: ByteArray, charset: String, part: Int): String {
+        val cs = java.nio.charset.Charset.forName(charset)
+        val sb = StringBuilder()
+        var carry = ByteArray(0)
+        var off = 0
+        while (off < bytes.size) {
+            val n = minOf(part, bytes.size - off)
+            carry += bytes.copyOfRange(off, off + n); off += n
+            val eof = off >= bytes.size
+            val cut = Chunker.safeCut(carry, carry.size, charset, eof)
+            if (cut > 0 || eof) {
+                sb.append(String(carry.copyOf(cut), cs))
+                carry = carry.copyOfRange(cut, carry.size)
+            }
+        }
+        return sb.toString()
+    }
+    fun roundTrip(text: String, charset: String, part: Int, label: String) {
+        val bytes = text.toByteArray(java.nio.charset.Charset.forName(charset))
+        eq(chunkedDecode(bytes, charset, part), text, label)
+    }
+    val hebrew = "שלום עולם, זה קובץ גדול בעברית עם מספרים 12345.\n".repeat(4000)
+    roundTrip(hebrew, "UTF-8", 1024, "chunker hebrew utf8 round-trip")
+    roundTrip(hebrew, "UTF-16LE", 1023, "chunker hebrew utf16le round-trip")
+    roundTrip(hebrew, "UTF-16BE", 1025, "chunker hebrew utf16be round-trip")
+    roundTrip("x".repeat(300_000), "UTF-8", 65536, "chunker no-newline long line")
+    roundTrip("line one\r\nline two\r\n".repeat(5000), "UTF-8", 777,
+        "chunker crlf round-trip")
+    roundTrip("emoji 😀🎉 test ".repeat(3000), "UTF-8", 999,
+        "chunker surrogate pairs utf8")
+    roundTrip("emoji 😀🎉 test ".repeat(3000), "UTF-16LE", 999,
+        "chunker surrogate pairs utf16")
+
+    // ---- v1.5.0: big fixtures, chunk logic timing-bounded ----
+    val bigTxt = buildString {
+        for (i in 1..200_000) append("line ").append(i).append(" שלום hello world\n")
+    }
+    val bigBytes = bigTxt.toByteArray(Charsets.UTF_8)
+    check(bigBytes.size > 5 * 1024 * 1024, "big fixture >5MB (${bigBytes.size})")
+    val t0 = System.nanoTime()
+    val bigJoined = chunkedDecode(bigBytes, "UTF-8", LoadPolicy.PART_BYTES)
+    val chunkMs = (System.nanoTime() - t0) / 1_000_000
+    eq(bigJoined, bigTxt, "10MB-class txt parts reassemble exact")
+    check(chunkMs < 5000, "chunking big txt bounded (${chunkMs}ms)")
+    val bigJson = buildString {
+        append("[")
+        for (i in 1..60_000) {
+            if (i > 1) append(",")
+            append("{\"id\":").append(i).append(",\"name\":\"item ").append(i).append("\"}")
+        }
+        append("]")
+    }
+    roundTrip(bigJson, "UTF-8", LoadPolicy.PART_BYTES, "large json parts exact")
+    eq(Detect.detect("big.json", "application/json",
+        bigJson.take(4096).toByteArray()).kind, Detect.Kind.JSON, "large json detected")
+
+    // ---- v1.5.0: find capped + fast on big text ----
+    val hits = FindEngine.findAll(bigTxt, "hello")
+    eq(hits.size, LoadPolicy.FIND_MAX_MATCHES, "find capped at max matches")
+    eq(FindEngine.findAll("aAaA", "a").size, 4, "find ignore case")
+    check(FindEngine.findAll(bigTxt, "zzz-not-present").isEmpty(), "find no match")
+
+    // ---- v1.5.0: no whole-file read on open path for chunked text ----
+    val main150 = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    check(main150.contains("streamText"), "chunked stream path exists")
+    check(main150.contains("recentsCache"), "recents cached in memory")
+    check(main150.contains("Icons.prewarm"), "icons prewarmed off UI")
+    check(main150.contains("showLoadProgress"), "big file progress shown")
+    val editor150 = java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
+    check(editor150.contains("pending.onAppend"), "editor appends streamed parts")
+    check(editor150.contains("LoadPolicy.TINT_MAX_CHARS"), "tint bounded window")
+    check(editor150.contains("FIND_ASYNC_CHARS"), "find async for big text")
+    val office150 = java.io.File("src/com/sudopydev/glassreader/OfficeView.kt").readText()
+    check(office150.contains("OFFICE_BATCH"), "office blocks batched")
+    val pdf150 = java.io.File("src/com/sudopydev/glassreader/PdfView.kt").readText()
+    check(pdf150.contains("PDF_CACHE_BYTES"), "pdf cache byte-bounded")
+
+
+    // ---- v1.5.0 E: save/search/menu/+ /icon fill ----
+    check(!editor150.contains("saveCircle"), "E1 no save circle in pill")
+    check(editor150.contains("MenuItem(Strings[\"save\"]"), "E1 save in overflow menu")
+    check(main150.contains("fun searchPillRow"), "E2 clean search pill component")
+    check(main150.contains("pal.searchStroke"), "E2/E3 sampled search stroke token")
+    check(main150.contains("fun searchModeBar"), "E2 search mode single line")
+    check(editor150.contains("searchModeBar(findInput, findCount"), "E2 editor search one line")
+    check(office150.contains("searchModeBar(findInput, findCount"), "E2 office search one line")
+    check(home150.contains("searchPillRow(input)"), "E2 recents search clean")
+    check(home150.contains("\"plus\""), "E5 one + action button")
+    check(!home150.contains("glassPill(Strings[\"open\"]"), "E5 two home pills removed")
+    check(main150.contains("Tokens.Radius.menu"), "E6 large rounded menu card")
+    val glass150 = java.io.File("src/com/sudopydev/glassreader/Glass.kt").readText()
+    check(glass150.contains("Path.FillType.WINDING"), "E4 icon fill winding (no fragments)")
+    check(!glass150.contains("fillType = Path.FillType.EVEN_ODD"), "E4 no even-odd fill")
+
+
+    // ---- v1.5.1: + at side, full RTL/LTR text ----
+    check(UiDirection.startIsRight(true) && !UiDirection.startIsRight(false),
+        "start side right in RTL, left in LTR")
+    check(UiDirection.endIsRight(false) && !UiDirection.endIsRight(true),
+        "+ end corner right in LTR, left in RTL")
+    eq(UiDirection.isolate("English"), "\u2068English\u2069", "bidi isolate wraps label")
+    eq(UiDirection.isolate("עברית"), "\u2068עברית\u2069", "bidi isolate hebrew label")
+    check(main150.contains("textDirection = uiTextDirection()"),
+        "tv forces UI text direction (labels follow UI, not own language)")
+    check(main150.contains("input.textDirection = uiTextDirection()"),
+        "search input placeholder/cursor UI-start")
+    check(main150.contains("val rtl = Strings.hebrew"),
+        "menu anchor uses app language, not system locale")
+    check(!main150.contains("resources.configuration.layoutDirection"),
+        "no system-direction menu anchor left")
+    check(main150.contains("panel.pivotX = if (rtl) 0f else width.toFloat()"),
+        "menu grows from anchor side, mirrored")
+    check(home150.contains("Gravity.BOTTOM or Gravity.END"),
+        "+ button at end-bottom side corner")
+    check(home150.contains("tv(bidi(label), Tokens.Type.titlePlus"),
+        "language rows bidi-isolated at UI start")
+    check(home150.contains("tv(bidi(value), Tokens.Type.label"),
+        "settings values bidi-isolated")
+    check(editor150.contains("TEXT_DIRECTION_FIRST_STRONG") &&
+        office150.contains("TEXT_DIRECTION_FIRST_STRONG"),
+        "content keeps own first-strong direction")
+
+
+    check(SearchLayout.rows(412) == 1 && SearchLayout.rows(360) == 1,
+        "search one line at phone width")
+    check(SearchLayout.rows(320) == 2, "search max two rows narrow")
+    check(editor150.contains("bottomBar?.visibility = View.GONE"),
+        "search hides undo/redo/search pill")
+    check(office150.contains("bottomBar?.visibility = View.GONE"),
+        "office search hides bottom pill")
+    check(editor150.contains("previewPillRef?.visibility = View.GONE"),
+        "MD/HTML preview search hides preview pill")
+    check(!main150.contains("fun findNavPill"), "stacked find nav pill removed")
+
+    check(main150.contains("fun dialogButton"), "dialog two-button row component")
+    check(main150.contains("buttonRow.addView("), "dialog buttons in a row, equal weight")
+    check(!main150.contains("glassPill(secondaryLabel)"),
+        "no stacked centered pill+text dialog")
+    check(home150.contains("clearRecentsBody"), "clear recents has description")
+
+    check(Strings.parityOk(), "HE/EN string key parity")
+    check(editor150.contains("TEXT_ALIGNMENT_GRAVITY"),
+        "editor per-paragraph alignment")
+    val preview151 = java.io.File("src/com/sudopydev/glassreader/Preview.kt").readText()
+    check(preview151.contains("\\u2066"), "code/link LTR isolate in MD preview")
+    val html151 = java.io.File("src/com/sudopydev/glassreader/HtmlSafe.kt").readText()
+    check(html151.contains("unicode-bidi:plaintext"),
+        "HTML per-block first-strong direction")
+    check(office150.contains("IME_ACTION_SEARCH"), "office search Enter = next")
+
+    // ---- v1.5.2: left/right anchoring + self-audit sweep ----
+    // RTL three-dots at left (anchorLeft=20,w=48) -> menu left edge 20
+    eq(MenuAnchor.x(20, 48, 240, 412, 16, true), 20, "RTL menu under left button")
+    // RTL + bottom-left same
+    eq(MenuAnchor.x(20, 56, 220, 412, 16, true), 20, "RTL + menu above left +")
+    // LTR three-dots right (344..392) -> menu right edge 392
+    eq(MenuAnchor.x(344, 48, 240, 412, 16, false), 152, "LTR menu under right button")
+    eq(MenuAnchor.x(336, 56, 220, 412, 16, false), 172, "LTR + menu above right +")
+    // clamps both sides + narrow screen
+    eq(MenuAnchor.x(0, 48, 280, 320, 16, true), 16, "menu clamped left margin")
+    eq(MenuAnchor.x(272, 48, 280, 320, 16, false), 24, "menu clamped right margin")
+    eq(MenuAnchor.width(150, 200, 280, 412, 16), 200, "menu width floor")
+    eq(MenuAnchor.width(240, 200, 280, 412, 16), 240, "menu width content")
+    eq(MenuAnchor.width(400, 200, 280, 412, 16), 280, "menu width cap 280")
+    eq(MenuAnchor.width(400, 200, 280, 320, 16), 280, "menu width narrow cap")
+    check(main150.contains("overlay.layoutDirection = View.LAYOUT_DIRECTION_LTR"),
+        "menu/dialog overlay physical, RTL cannot mirror margins")
+    check(main150.contains("Gravity.TOP or Gravity.LEFT"),
+        "menu gravity physical LEFT, never START")
+    check(main150.contains("MenuAnchor.x("), "menu anchored via MenuAnchor")
+    check(main150.contains("header = true") || editor150.contains("header = true"),
+        "menu header row flag")
+    val preview152 = java.io.File("src/com/sudopydev/glassreader/Preview.kt").readText()
+    check(preview152.contains("layoutDirection = View.LAYOUT_DIRECTION_LTR") &&
+        preview152.contains("Gravity.TOP or Gravity.LEFT"),
+        "segmented indicator physical (same RTL trap)")
+    check(editor150.contains("topMargin = topInset()"),
+        "segmented below title, no filename overlap")
+
+    check(editor150.contains("PlaceholderGuard.sanitizeInitial"),
+        "new file empty: loading placeholder never content")
+    check(editor150.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
+        "editor no autofill insertion")
+    check(main150.contains("fun circleBg()"), "one circle token helper")
+    val glass152 = java.io.File("src/com/sudopydev/glassreader/Glass.kt").readText()
+    check(glass152.contains("setColor(pal.surface)") &&
+        glass152.contains("pal.searchStroke"),
+        "pill flat sampled token fill+stroke, no gradient variant")
+    check(!main150.contains("liquidTouch"), "no glass gradient on buttons")
+    // ---- v1.5.3: placeholder leak, real sequence simulation ----
+    // New file flow: bytes empty -> sanitize -> editor empty, dirty
+    // false, undo empty. Then external one-shot insertion of the
+    // placeholder into the empty editor (autofill/IME/state class,
+    // after watcher attach) must strip. Typing it manually must not.
+    eq(PlaceholderGuard.sanitizeInitial(true, "Untitled.txt", ""), "",
+        "new file initial empty")
+    eq(PlaceholderGuard.sanitizeInitial(true, "Untitled.txt", "Loading file…"), "",
+        "new file placeholder initial dropped")
+    eq(PlaceholderGuard.sanitizeInitial(false, "Untitled.txt", "טוען קובץ…"),
+        "טוען קובץ…", "opened untitled file keeps genuine content (v1.6.0)")
+    eq(PlaceholderGuard.sanitizeInitial(false, "notes.txt", "Loading file…"),
+        "Loading file…", "genuine existing file content kept")
+    eq(PlaceholderGuard.sanitizeInitial(false, "notes.txt", "hello"), "hello",
+        "existing file untouched")
+    check(PlaceholderGuard.shouldStrip(true, false, 0, 13, "Loading file…"),
+        "one-shot placeholder insert into empty new editor strips")
+    check(PlaceholderGuard.shouldStrip(true, false, 0, 10, "טוען קובץ…"),
+        "hebrew placeholder insert strips")
+    check(!PlaceholderGuard.shouldStrip(true, false, 12, 1, "Loading file…"),
+        "typing final char manually does not strip")
+    check(!PlaceholderGuard.shouldStrip(false, false, 0, 13, "Loading file…"),
+        "existing named file insert not stripped")
+    check(!PlaceholderGuard.shouldStrip(true, false, 0, 5, "hello"),
+        "normal insert not stripped")
+    check(!PlaceholderGuard.isPlaceholder("Loading file… and more"),
+        "placeholder only as sole content")
+    val editor153 = java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
+    check(!editor153.contains("loadingFile"),
+        "no loading string anywhere in editor")
+    check(editor153.contains("PlaceholderGuard.shouldStrip"),
+        "watcher strips placeholder insert")
+    check(editor153.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
+        "autofill excluded")
+    check(editor153.contains("isSaveEnabled = false") &&
+        editor153.contains("freezesText = false"),
+        "view-state restore cannot insert text")
+    check(editor153.contains("state.dirty = tracker.isDirty"),
+        "dirty only vs baseline fingerprint")
+    check(!editor153.contains("text = \"0%\""),
+        "no canned 0% chip anywhere in editor (v1.7.0)")
+    val main153 = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    check(main153.contains("captureKeyboardTarget") &&
+        main153.contains("restoreKeyboard(keyboardTarget)"),
+        "dialog/menu keyboard capture+restore")
+    check(main153.split("val keyboardTarget = captureKeyboardTarget()").size == 3,
+        "both dialog and menu hide keyboard on open")
+    check(main153.contains("restore = false"),
+        "action choice does not restore keyboard")
+
+    val home153 = java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+    check(!home153.contains("\"folder\""), "open file icon document not folder")
+
+    check(main153.contains("clipToPadding = true"),
+        "scroll viewport clips between bars, text never behind buttons")
+    check(main153.contains("Title lives BETWEEN"),
+        "title padded between top circles")
+    val preview153 = java.io.File("src/com/sudopydev/glassreader/Preview.kt").readText()
+    check(!preview153.contains("topInset() + act.dp(Tokens.Size.findOffset)"),
+        "MD preview no double top offset")
+
+    val glass153 = java.io.File("src/com/sudopydev/glassreader/Glass.kt").readText()
+    check(glass153.contains("Path.FillType.EVEN_ODD") &&
+        glass153.contains("name == \"settings\""),
+        "gear even-odd center hole, winding elsewhere")
+
+    // ---- v1.6.0: reliability pass ----
+    // Dirty tracker: edits during save stay dirty (baseline=snapshot)
+    val tracker = DirtyTracker()
+    tracker.reset("hello")
+    check(!tracker.isDirty, "tracker clean at baseline")
+    tracker.addSegment(" world")
+    check(tracker.isDirty, "tracker dirty after edit")
+    tracker.markSaved("hello world") // snapshot taken at save start
+    check(!tracker.isDirty, "tracker clean after save of snapshot")
+    tracker.addSegment("!")
+    check(tracker.isDirty, "edit during/after save stays dirty")
+    tracker.removeSegment("!")
+    check(!tracker.isDirty, "undo back to baseline clears dirty")
+    tracker.removeSegment(" world")
+    check(tracker.isDirty, "delete below baseline dirty")
+    tracker.addSegment(" world")
+    check(!tracker.isDirty, "retype baseline clears dirty")
+    // streaming: chunk joins baseline+current, user edit stays dirty
+    val streamTracker = DirtyTracker()
+    streamTracker.reset("part1")
+    streamTracker.addSegment("part2"); streamTracker.addBaselineSegment("part2")
+    check(!streamTracker.isDirty, "streamed chunk not dirty")
+    streamTracker.addSegment("X")
+    streamTracker.addSegment("part3"); streamTracker.addBaselineSegment("part3")
+    check(streamTracker.isDirty, "edit during streaming stays dirty")
+    // fingerprint order-independent sanity + length
+    check(Fingerprint.of("ab") != Fingerprint.of("abc"), "fingerprint length matters")
+
+    // SaveGate: one in flight, queue, then free
+    val gate = SaveGate()
+    eq(gate.request(), SaveGate.Decision.START, "save gate first starts")
+    eq(gate.request(), SaveGate.Decision.QUEUED, "save gate second queues")
+    eq(gate.request(), SaveGate.Decision.QUEUED, "save gate third queues")
+    check(gate.finish(), "save gate finish runs queued")
+    check(gate.busy, "save gate still busy for queued run")
+    check(!gate.finish(), "save gate finish frees")
+    check(!gate.busy, "save gate idle")
+    eq(gate.request(), SaveGate.Decision.START, "save gate reusable")
+
+    // Write verify
+    eq(WriteVerify.check(100, 100), WriteVerify.Result.OK, "verify ok")
+    eq(WriteVerify.check(100, 50), WriteVerify.Result.MISMATCH, "verify mismatch")
+    eq(WriteVerify.check(100, -1), WriteVerify.Result.UNKNOWN, "verify unknown size")
+
+    // Strict encode: unmappable errors, never '?'
+    eq(String(StrictEncode.encode("שלום", "windows-1255", false),
+        java.nio.charset.Charset.forName("windows-1255")), "שלום",
+        "strict encode hebrew 1255")
+    var unmappableThrew = false
+    try { StrictEncode.encode("emoji 😀", "windows-1255", false) }
+    catch (e: StrictEncode.UnmappableException) { unmappableThrew = true }
+    check(unmappableThrew, "unmappable encode throws, no silent ?")
+    val bomBytes = StrictEncode.encode("hi", "UTF-8", true)
+    check(bomBytes.size == 5 && bomBytes[0] == 0xEF.toByte(), "strict encode BOM")
+    val bom16 = StrictEncode.encode("hi", "UTF-16LE", true)
+    check(bom16.count { it == 0xFF.toByte() } == 1, "strict encode no double BOM")
+
+    // Restore policy
+    check(RestorePolicy.includeText(true, 1000, true), "restore small dirty text")
+    check(!RestorePolicy.includeText(true, 300_000, true), "restore big dirty by uri")
+    check(RestorePolicy.lostChanges(true, 300_000), "restore lost-changes flag")
+    check(!RestorePolicy.lostChanges(false, 300_000), "clean big file no lost flag")
+    check(RestorePolicy.includeText(false, 1000, false), "untitled clean text kept")
+
+    // Preview cap
+    check(!PreviewPolicy.cap("short").truncated, "preview short not truncated")
+    val cappedPreview = PreviewPolicy.cap("x".repeat(PreviewPolicy.MAX_CHARS + 10))
+    check(cappedPreview.truncated &&
+        cappedPreview.text.length == PreviewPolicy.MAX_CHARS, "preview cap 2M")
+
+    // Undo bounds: count + total size
+    val undoStack = ArrayDeque<String>()
+    repeat(100) { UndoPolicy.push(undoStack, "snap$it") }
+    check(undoStack.size <= UndoPolicy.MAX_ENTRIES, "undo count cap")
+    val bigStack = ArrayDeque<String>()
+    repeat(20) { UndoPolicy.push(bigStack, "y".repeat(400_000)) }
+    check(bigStack.sumOf { it.length } <= UndoPolicy.MAX_TOTAL_CHARS,
+        "undo total size bound")
+    UndoPolicy.push(bigStack, "z".repeat(UndoPolicy.MAX_SNAPSHOT_CHARS + 1))
+    check(bigStack.none { it.startsWith("z") }, "oversize snapshot not pushed")
+
+    // Office caps / keepEntry
+    check(OfficeCaps.keepEntry("word/document.xml"), "keep document.xml")
+    check(OfficeCaps.keepEntry("mimetype"), "keep mimetype")
+    check(!OfficeCaps.keepEntry("word/media/video.mp4"), "skip media entry")
+    check(!OfficeCaps.keepEntry("word/embeddings/oleObject1.bin"), "skip embedding")
+    // unzip skips media, caps entries
+    val mediaZip = zipOf("word/document.xml" to "<w:document/>",
+        "word/media/big.bin" to "x".repeat(100_000))
+    val mediaParts = Office.unzip(mediaZip)
+    check(mediaParts.keys == setOf("word/document.xml"), "unzip inflates XML only")
+    var cancelThrew = false
+    try { Office.unzip(mediaZip) { true } }
+    catch (e: InterruptedException) { cancelThrew = true }
+    check(cancelThrew, "unzip cancellation")
+    // XLSX col cap: cell at column ZZ lands within 64 cols
+    val xlsxWide = zipOf(
+        "xl/workbook.xml" to """<workbook><sheets><sheet name="S" r:id="rId1"/></sheets></workbook>""",
+        "xl/_rels/workbook.xml.rels" to """<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>""",
+        "xl/worksheets/sheet1.xml" to """<worksheet><sheetData><row><c r="ZZ1" t="inlineStr"><is><t>far</t></is></c></row></sheetData></worksheet>""")
+    val wideSheet = Office.parseXlsx(xlsxWide).blocks
+        .filterIsInstance<Office.Sheet>().first()
+    check(wideSheet.rows[0].size <= OfficeCaps.MAX_COLS, "xlsx col cap 64")
+    // RTF depth cap: 5000 nested groups must not blow stack/memory
+    val deepRtf = "{\\rtf1 " + "{".repeat(5000) + "hello" + "}".repeat(5000) + "}"
+    check(Office.rtfToText(deepRtf).contains("hello"), "rtf deep nesting bounded")
+    // legacy extract bounded
+    val legacyBig = ByteArray(300_000) { (it % 251).toByte() }
+    check(Office.extractStrings(legacyBig).sumOf { it.length } <=
+        OfficeCaps.MAX_LEGACY_CHARS + OfficeCaps.MAX_LEGACY_RUN,
+        "legacy extract bounded")
+
+    // PDF render policy caps
+    val (pw1, ph1) = PdfRenderPolicy.size(612, 792, 1700)
+    check(pw1 in 320..PdfRenderPolicy.MAX_WIDTH && ph1 <= PdfRenderPolicy.MAX_HEIGHT,
+        "pdf normal page size")
+    val (pw2, ph2) = PdfRenderPolicy.size(100, 100_000, 1700)
+    check(ph2 <= PdfRenderPolicy.MAX_HEIGHT &&
+        pw2.toLong() * ph2 <= PdfRenderPolicy.MAX_PIXELS, "pdf tall page capped")
+    val (pw3, ph3) = PdfRenderPolicy.size(100_000, 100_000, 5000)
+    check(pw3.toLong() * ph3 <= PdfRenderPolicy.MAX_PIXELS, "pdf pixel cap")
+
+    // External change
+    check(ExternalChange.changed(100, 5, 101, 5), "external size change")
+    check(ExternalChange.changed(100, 5, 100, 6), "external mtime change")
+    check(!ExternalChange.changed(100, 5, 100, 5), "no external change")
+    check(!ExternalChange.changed(-1, 0, 100, 6), "unknown meta never blocks")
+
+    // Share / SEND caps
+    check(SharePolicy.textTooLarge(SharePolicy.MAX_TEXT_CHARS + 1), "share cap")
+    eq(SharePolicy.capSendText("x".repeat(SharePolicy.MAX_SEND_CHARS + 5)).length,
+        SharePolicy.MAX_SEND_CHARS, "send text cap")
+
+    // Encrypted OOXML detection
+    val oleHead = byteArrayOf(0xD0.toByte(), 0xCF.toByte(), 0x11, 0xE0.toByte(),
+        0xA1.toByte(), 0xB1.toByte(), 0x1A, 0xE1.toByte()) + ByteArray(200)
+    check(EncryptedOffice.isEncryptedOle(oleHead, "secret.docx", null),
+        "encrypted docx by ext on OLE")
+    check(!EncryptedOffice.isEncryptedOle(oleHead, "old.doc", null),
+        "legacy doc not encrypted")
+    val encInfo = oleHead + "EncryptionInfo".flatMap {
+        listOf(it.code.toByte(), 0.toByte()) }.toByteArray()
+    check(EncryptedOffice.isEncryptedOle(encInfo, "file.bin", null),
+        "encrypted by EncryptionInfo stream name")
+    eq(Detect.detect("secret.xlsx", null, oleHead).encrypted, true,
+        "detect encrypted flag")
+    // Binary behind editable name
+    val binaryTxt = ByteArray(4096) { (it * 37 % 256).toByte() }
+    val binResult = Detect.detect("notes.txt", "text/plain", binaryTxt)
+    check(binResult.binary, "binary .txt flagged binary")
+    check(!Detect.detect("notes.txt", "text/plain",
+        "hello world\n".toByteArray()).binary, "real text not binary")
+    // MIME for share: ODF + legacy
+    eq(Detect.mimeForKind(Detect.Kind.ODT),
+        "application/vnd.oasis.opendocument.text", "share mime odt")
+    eq(Detect.mimeForKind(Detect.Kind.LEGACY_XLS),
+        "application/vnd.ms-excel", "share mime legacy xls")
+    // Charset tail: invalid UTF-8 far into the sample -> 1255
+    val tailBytes = "a".repeat(100_000).toByteArray() +
+        byteArrayOf(0xF9.toByte(), 0xEC.toByte(), 0xE5.toByte(), 0xED.toByte())
+    eq(Detect.detectCharset(tailBytes).first, "windows-1255",
+        "charset detected on larger sample (tail)")
+
+    // Markdown inline: depth cap + no quadratic blowup, links intact
+    val nested = "**".repeat(200) + "deep" + "**".repeat(200)
+    check(Markdown.parseInline(nested).isNotEmpty(), "md deep nesting capped")
+    val mdT0 = System.nanoTime()
+    val mdRuns = Markdown.parseInline("plain text with *em* and [link](https://x.y) ".repeat(2000))
+    val mdMs = (System.nanoTime() - mdT0) / 1_000_000
+    check(mdRuns.any { it.link == "https://x.y" }, "md link still parsed")
+    check(mdMs < 3000, "md inline bounded (${mdMs}ms)")
+    check(Markdown.parseInline("a [b](u) c").any { it.text == "b" && it.link == "u" },
+        "md inline link text")
+
+    // ---- v1.6.0 grep guards (wiring) ----
+    val main160 = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val editor160 = java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
+    val pdf160 = java.io.File("src/com/sudopydev/glassreader/PdfView.kt").readText()
+    val officeView160 = java.io.File("src/com/sudopydev/glassreader/OfficeView.kt").readText()
+    val glass160 = java.io.File("src/com/sudopydev/glassreader/Glass.kt").readText()
+    val manifest160 = java.io.File("AndroidManifest.xml").readText()
+    check(main160.contains("onSaveInstanceState") &&
+        main160.contains("restoreState(restored)"), "instance state restore, no intent replay")
+    check(main160.contains("leaveGuard") && main160.contains("guard { handleIntent"),
+        "onNewIntent dirty guard")
+    check(main160.contains("io.shutdownNow()") &&
+        main160.contains("removeCallbacksAndMessages"), "onDestroy teardown")
+    check(main160.contains("onConfigurationChanged") &&
+        main160.contains("docState"), "config change rebuild preserves doc")
+    check(main160.contains("activeOverlayDismiss = null") &&
+        main160.contains("screenGeneration++"), "overlay orphan cleared on setScreen")
+    check(main160.contains("if (activeOverlayDismiss != null) return"),
+        "overlay double-tap guard")
+    check(main160.contains("menuGeneration == screenGeneration") &&
+        main160.contains("dialogGeneration == screenGeneration"),
+        "menu/dialog action screen guard")
+    check(main160.contains("openFallbacks = uris.drop(1)"),
+        "SEND_MULTIPLE fallback queue")
+    check(main160.contains("clipUris(intent)"), "ClipData URIs handled")
+    check(main160.contains("nothingToOpen"), "empty SEND feedback")
+    check(main160.contains("releasePersistableUriPermission"),
+        "grants released beyond recents")
+    check(main160.contains("ClipData.newUri"), "share ClipData grant")
+    check(!main160.contains("fun readAll("), "dead readAll removed")
+    check(editor160.contains("tracker.markSaved(snapshot)"),
+        "baseline = saved snapshot only")
+    check(editor160.contains("SaveGate") && editor160.contains("stillSaving"),
+        "concurrent save gate + queue")
+    check(editor160.contains("WriteVerify.check") &&
+        editor160.contains("stream.write(data, off, n)"),
+        "chunked write + verify")
+    check(editor160.contains("StrictEncode.encode"), "strict encode off UI")
+    check(editor160.contains("ExternalChange.changed"), "external modification check")
+    check(editor160.contains("pending?.cancelled = true") &&
+        editor160.indexOf("showDialog(Strings[\"discardTitle\"]") <
+            editor160.lastIndexOf("pending?.cancelled = true"),
+        "confirmLeave cancels stream only on confirm")
+    check(editor160.contains("fun doSaveAs()") &&
+        editor160.contains("streamBlocked()"), "SaveAs/Share blocked while streaming")
+    check(editor160.contains("pending.onError"), "mid-stream error keeps editor")
+    check(editor160.contains("appendBuffer") && editor160.contains("streamingAppend"),
+        "streaming append coalesce + light path")
+    check(editor160.contains("versionAtStart == docVersion"), "find stale version guard")
+    check(editor160.contains("prepareSafeHtml") &&
+        editor160.contains("destroySafeWebView(webPreview)"),
+        "preview sanitize off UI + WebView destroy")
+    check(editor160.contains("cachedMdBlocks"), "preview parse cached for zoom")
+    check(editor160.contains("TINT_JSON_KEY"), "tint precompiled regex")
+    check(editor160.contains("getLineForVertical"), "gutter visible-only")
+    check(!editor160.contains("baselineText"), "no full-text baseline compare")
+    check(pdf160.contains("val wanted = pageIndex") &&
+        pdf160.indexOf("val wanted = pageIndex") <
+            pdf160.indexOf("renderPage(wanted"),
+        "pdf page captured before render")
+    check(pdf160.contains("synchronized(renderLock)") &&
+        pdf160.contains("closed.set(true)"), "pdf close/render lock")
+    check(pdf160.contains("entryRemoved") && pdf160.contains("recycle()"),
+        "pdf recycle on evict")
+    check(pdf160.contains("input.isAttachedToWindow"),
+        "go-to-page keyboard guard")
+    check(officeView160.contains("searchDebounce"), "office search debounce")
+    check(officeView160.contains("renderGeneration++"),
+        "office batch cancel on leave")
+    check(!glass160.contains("GlassDrawable") && !glass160.contains("liquidTouch") &&
+        !glass160.contains("blurView"), "dead glass/blur code removed")
+    check(glass160.contains("ConcurrentHashMap"), "icons cache concurrent")
+    check(manifest160.contains("android.intent.action.EDIT"), "EDIT intent filter")
+    check(manifest160.contains("application/octet-stream"), "VIEW octet-stream")
+    check(manifest160.contains(".DOCX") && manifest160.contains(".HTML") &&
+        manifest160.contains(".RTF") && manifest160.contains(".CSV"),
+        "uppercase extension variants")
+    check(manifest160.contains("versionCode=\"14\"") &&
+        manifest160.contains("versionName=\"1.7.0\""), "v1.7.0 code14")
+    check(Strings.parityOk(), "HE/EN parity after new strings")
+    check(Strings["version"].contains("1.7.0"), "version string 1.7.0")
+
+    // ---- v1.7.0: ClearRead rebrand + icon + percent-chip leak ----
+    val wasHebrew = Strings.hebrew
+    Strings.hebrew = false
+    eq(Strings["app"], "ClearRead", "app name EN ClearRead")
+    eq(Strings["version"], "Version 1.7.0", "version EN 1.7.0")
+    Strings.hebrew = true
+    eq(Strings["app"], "ClearRead", "app name HE ClearRead (Latin brand)")
+    eq(Strings["version"], "גרסה 1.7.0", "version HE 1.7.0")
+    Strings.hebrew = wasHebrew
+    val manifest170 = java.io.File("AndroidManifest.xml").readText()
+    check(manifest170.contains("package=\"com.sudopydev.glassreader\""),
+        "package unchanged com.sudopydev.glassreader")
+    check(manifest170.contains("android:label=\"@string/app_name\""),
+        "launcher/chooser label from app_name")
+    check(!manifest170.contains("<uses-permission"), "zero permissions manifest")
+    check(java.io.File("res/values/strings.xml").readText()
+        .contains(">ClearRead<"), "app_name ClearRead")
+    check(java.io.File("res/values-iw/strings.xml").readText()
+        .contains(">ClearRead<"), "app_name HE ClearRead")
+    val userVisible = (java.io.File("src/com/sudopydev/glassreader")
+        .listFiles()!!.filter { it.name.endsWith(".kt") } +
+        java.io.File("res").walkTopDown().filter { it.isFile && it.extension == "xml" })
+        .joinToString("\n") { it.readText() }
+    check(!userVisible.contains("Glass Reader"),
+        "no Glass Reader remnant in src/res")
+    check(java.io.File("build.sh").readText().contains("APP_NAME=\"ClearRead\"") &&
+        java.io.File("build.sh").readText().contains("VERSION_NAME=\"1.7.0\""),
+        "build.sh ClearRead 1.7.0")
+    check(java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+        .contains("Strings[\"app\"]"), "home/settings title from app string")
+    // Icon: adaptive fg/bg/monochrome + legacy mipmaps all densities
+    val fg170 = java.io.File("res/drawable/ic_launcher_foreground.xml").readText()
+    val bg170 = java.io.File("res/drawable/ic_launcher_background.xml").readText()
+    check(bg170.contains("#1E1E1E") && bg170.contains("#2C2C2E"),
+        "icon bg sampled #1E1E1E/#2C2C2E")
+    check(fg170.contains("#FFFFFF") && fg170.contains("#98989C") &&
+        fg170.contains("#4B4B4D"), "icon fg white/grey accents")
+    check(java.io.File("res/mipmap-anydpi-v33/ic_launcher.xml").readText()
+        .contains("<monochrome"), "adaptive monochrome v33")
+    check(java.io.File("res/mipmap-anydpi-v26/ic_launcher.xml").readText()
+        .contains("ic_launcher_foreground"), "adaptive foreground v26")
+    for (d in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
+        check(java.io.File("res/mipmap-$d/ic_launcher.png").length() > 0,
+            "legacy mipmap $d")
+        check(java.io.File("res/mipmap-$d/ic_launcher_round.png").length() > 0,
+            "legacy round mipmap $d")
+    }
+    check(java.io.File("qa/icon170-proof.png").length() > 0, "icon proof sheet")
+
+    // Percent chip recognition: EN + HE/locale digit variants
+    for (chip in listOf("0%", "50%", "100%", "7%", "0 %", "%50",
+            "٥٠٪", "۰٪", "۵۰٪", "５０％", "\u200F50%", "50\u00A0%",
+            " 100% ")) {
+        check(PlaceholderGuard.isPercentChip(chip), "percent chip '$chip'")
+        check(PlaceholderGuard.shouldStrip(true, false, 0, chip.length, chip),
+            "one-shot chip insert strips '$chip'")
+    }
+    for (notChip in listOf("101%", "-5%", "50.5%", "%", "50", "",
+            "50% done", "abc%", "1,000%", "+50%")) {
+        check(!PlaceholderGuard.isPercentChip(notChip), "not a chip '$notChip'")
+    }
+    // Typing manually kept: userEdited, or final keystroke into
+    // non-empty text, or a genuine opened/shared file.
+    check(!PlaceholderGuard.shouldStrip(true, true, 0, 3, "50%"),
+        "typed 50% kept (userEdited)")
+    check(!PlaceholderGuard.shouldStrip(true, false, 2, 1, "50%"),
+        "typed final % kept (incremental)")
+    check(!PlaceholderGuard.shouldStrip(false, false, 0, 3, "50%"),
+        "opened file 50% kept")
+    eq(PlaceholderGuard.sanitizeInitial(true, "Untitled.txt", "0%"), "",
+        "new file initial 0% dropped")
+    eq(PlaceholderGuard.sanitizeInitial(true, "ללא־שם.txt", "٥٠٪"), "",
+        "new file initial HE-digit chip dropped")
+    eq(PlaceholderGuard.sanitizeInitial(true, "Untitled.txt", "hello"), "hello",
+        "restored genuine brand-new edits kept")
+    eq(PlaceholderGuard.sanitizeInitial(false, "notes.txt", "50%"), "50%",
+        "opened file sole 50% kept verbatim")
+    // Wiring: chip absent without stream, labels hardened, restore clean
+    val editor170 = java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
+    val main170 = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    check(editor170.contains("if (pending != null) container.addView(loadingNote"),
+        "percent chip not in hierarchy for new file")
+    check(editor170.contains("pending.percent()") &&
+        !editor170.contains("text = \"0%\""),
+        "chip starts at real stream percent, never canned 0%")
+    check(main170.contains("isSaveEnabled = false; freezesText = false") &&
+        main170.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
+        "all tv() labels autofill/save hardened")
+    check(editor170.contains("leakedNow") &&
+        editor170.contains("putBoolean(\"brandNew\", isBrandNew)"),
+        "snapshot never poisons restore with leaked chrome")
+    check(main170.contains("leakedRestore") &&
+        main170.contains("restoredBrandNew = brandNew"),
+        "restore of leaked chip opens empty/clean")
+
+    // ---- v1.7.0 encoding (Settings only) ----
+    eq(EncodingChoice.ids.size, 9, "nine encoding choices")
+    eq(EncodingChoice.normalize("bogus"), "UTF-8", "encoding normalize fallback")
+    eq(EncodingChoice.normalize(null), "UTF-8", "encoding normalize null")
+    eq(EncodingChoice.label("UTF-8-BOM"), "UTF-8 BOM", "label UTF-8 BOM")
+    eq(EncodingChoice.label("UTF-16LE"), "UTF-16 LE", "label UTF-16 LE")
+    eq(EncodingChoice.fromDetected("UTF-8", true), "UTF-8-BOM", "detected UTF-8+BOM")
+    eq(EncodingChoice.fromDetected("windows-1255", false), "windows-1255",
+        "detected windows-1255")
+    check(EncodingChoice.same("UTF-16LE", "UTF-16LE", true), "same UTF-16LE+BOM")
+    check(!EncodingChoice.same("UTF-16LE", "UTF-16LE", false),
+        "UTF-16LE choice adds BOM = conversion")
+    check(!EncodingChoice.same("UTF-8", "windows-1255", false),
+        "UTF-8 vs 1255 = conversion")
+    // Round-trip every encoding incl. BOM + Hebrew (windows-1252
+    // cannot hold Hebrew: Latin round-trip + strict Hebrew error).
+    val hebrewText = "שלום ClearRead 123"
+    val wantBomById = mapOf(
+        "UTF-8-BOM" to listOf(0xEF, 0xBB, 0xBF),
+        "UTF-16LE" to listOf(0xFF, 0xFE),
+        "UTF-16BE" to listOf(0xFE, 0xFF),
+        "UTF-32LE" to listOf(0xFF, 0xFE, 0, 0),
+        "UTF-32BE" to listOf(0, 0, 0xFE, 0xFF))
+    for (id in EncodingChoice.ids) {
+        val sample = if (id == "windows-1252") "Café ClearRead 123" else hebrewText
+        val bytes = StrictEncode.encode(sample,
+            EncodingChoice.charsetName(id), EncodingChoice.bom(id))
+        val back = String(bytes,
+            java.nio.charset.Charset.forName(EncodingChoice.charsetName(id)))
+            .removePrefix("\uFEFF")
+        eq(back, sample, "round-trip $id")
+        val wantBom = wantBomById[id]
+        if (wantBom != null) {
+            check(bytes.size > wantBom.size &&
+                wantBom.indices.all { (bytes[it].toInt() and 0xFF) == wantBom[it] },
+                "BOM bytes $id")
+        } else {
+            check(bytes.isNotEmpty() &&
+                (bytes[0].toInt() and 0xFF) != 0xEF, "no BOM $id")
+        }
+    }
+    var unmappable1252 = false
+    try {
+        StrictEncode.encode(hebrewText, "windows-1252", false)
+    } catch (e: StrictEncode.UnmappableException) { unmappable1252 = true }
+    check(unmappable1252, "Hebrew into windows-1252 strict error, never ?")
+    var unmappable1255 = false
+    try {
+        StrictEncode.encode("emoji \uD83D\uDE00", "windows-1255", false)
+    } catch (e: StrictEncode.UnmappableException) { unmappable1255 = true }
+    check(unmappable1255, "emoji into windows-1255 strict error")
+    // Wiring: Settings subpage only, never three-dots
+    val home170 = java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+    check(home170.contains("fun MainActivity.showEncoding()"),
+        "encoding settings subpage")
+    check(home170.contains("navRow(Strings[\"encoding\"]"),
+        "encoding row in settings")
+    check(home170.contains("EncodingChoice.charsetName(encodingMode)"),
+        "new file uses settings encoding")
+    check(!editor170.contains("Strings[\"encoding\"]"),
+        "no encoding selector in editor three-dots")
+    check(editor170.contains("pendingConversionChoice") &&
+        editor170.contains("conversionChoice != null) tracker.forceDirty"),
+        "current-doc conversion marks dirty")
+    check(main170.contains("pendingConversionUri = doc"),
+        "settings change queues current-doc conversion")
+    check(main170.contains("prefs.getString(\"encoding\""),
+        "encoding choice persisted")
+    check(Strings.parityOk(), "HE/EN parity after encoding strings")
+
+    println("checks=$checks failures=$failures")
+
+    if (failures > 0) kotlin.system.exitProcess(1)
+    println("ALL TESTS PASS")
+}

@@ -1,0 +1,37 @@
+# Signing — never commit keystores or passwords
+*.keystore
+*.jks
+*.p12
+*keystore-password*
+key.properties
+local.properties
+
+# Build output
+build/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.jar
+
+# Secrets / local config
+.env
+.env.*
+*.pem
+*.key
+credentials*
+*secret*
+
+# Tooling / IDE
+.gradle/
+.idea/
+*.iml
+.kotlin/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# OS noise
+.DS_Store
+Thumbs.db

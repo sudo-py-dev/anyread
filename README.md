@@ -1,1 +1,175 @@
-# clearread
+# ClearRead
+
+**Open almost any document on Android — offline, with zero permissions.**
+
+ClearRead (formerly Glass Reader) is a native Android file reader and text
+editor written in Kotlin against the Android framework only — no AndroidX,
+no third-party dependencies, no Gradle. It opens text, code, Markdown, HTML,
+PDF, and office documents, detects what a file really is even when it is
+misnamed, and never touches the network.
+
+- Package: `com.sudopydev.glassreader` (kept from the Glass Reader era so
+  installs upgrade in place)
+- Min SDK 26, target SDK 35
+- Fully offline · **zero permissions** (not even `INTERNET`)
+- English and Hebrew, full RTL
+
+## Why
+
+Most document viewers want an account, a cloud upload, a pile of permissions,
+or a 100 MB install. ClearRead is the opposite: a small, quiet app that opens
+the file you tapped, shows it cleanly, lets you edit the formats that are safe
+to edit, and gets out of the way. Files stay on your device; the only way a
+document leaves is when you tap Share yourself.
+
+## Features
+
+### Reading and editing
+
+- **Text & code editor** — line numbers with a content-direction gutter,
+  find, word wrap toggle, undo/redo, syntax tinting, font zoom, and
+  per-paragraph direction so mixed Hebrew/English text lays out correctly.
+- **Encoding preserved** — UTF-8/16/32 (with BOM) and windows-1255 are
+  detected on open and written back on save. Characters that cannot be
+  encoded are an error, never silently replaced with `?`.
+- **Markdown** — plain editor ⇄ native preview (headings, emphasis,
+  checklists, quotes, code, tables, links with a confirm step, RTL).
+- **HTML / XHTML / SVG** — plain editor ⇄ safe rendered view: JavaScript
+  off, storage off, file/content access off, every request intercepted,
+  CSP `default-src 'none'`, active content stripped before load, external
+  links open only after you confirm. Inline CSS and `data:` images work;
+  remote resources become placeholders.
+- **PDF** — read-only pager on the platform `PdfRenderer`: pinch zoom,
+  tap/swipe page turns, go-to-page, fit width, and an invert (dark) mode.
+- **Office** — DOCX, XLSX, PPTX, ODT, ODS, ODP, and RTF parsed natively
+  (headings, emphasis, lists, tables, sheet tabs, slides), read-only,
+  with in-document search and font zoom.
+
+### Opening files
+
+- Registers for `VIEW`, `EDIT`, `SEND`, and `SEND_MULTIPLE` intents by MIME
+  type **and** by file extension, so it shows up in "Open with" for the
+  files it handles.
+- **Real type detection** — metadata, magic bytes, ZIP subtype (DOCX vs
+  XLSX vs ODT…), and charset sniffing decide how a file opens, not just its
+  name. A `.txt` that is really a PDF opens as a PDF; the detected type is
+  shown in the UI.
+- **Big files stream in parts** off the UI thread (64 MB cap) instead of
+  freezing or running out of memory; saving is guarded until loading
+  completes.
+- Recents on the home screen (persistable URI grants), search, swipe or
+  long-press to remove, clear-all.
+
+### Design
+
+- Clean, quiet, reference-matched UI: flat black/grey (or white) surfaces,
+  one filled primary action per screen, floating glass control pills with
+  backdrop blur on API 31+ (translucent fallback below), specular rim,
+  press flex/spring.
+- Every color, spacing, radius, type size, and motion value comes from a
+  single design-token source; the palette was sampled programmatically from
+  reference screenshots rather than eyeballed.
+- Light/dark (true-black or sampled-grey dark), system/English/Hebrew
+  language, subpages that open up and close down, ≥48 dp touch targets,
+  content descriptions and tooltips on icon-only actions.
+- The keyboard behaves naturally: existing files open unfocused, tap to
+  edit, controls lift above the IME.
+
+## Formats
+
+| Format | Support |
+|---|---|
+| Text, code, JSON, XML, CSV, logs | **Read + write** |
+| Markdown | **Read + write**, native preview |
+| HTML, HTM, XHTML, SVG | **Read + write**, safe rendered view |
+| PDF | Read-only |
+| DOCX, XLSX, PPTX | Read-only (native parser) |
+| ODT, ODS, ODP, RTF | Read-only (native parser) |
+| DOC, XLS, PPT (legacy binary) | **Best-effort** extracted text, labeled as such in the app |
+| Encrypted/password-protected office & PDF | Detected and reported; not opened |
+
+Editing is deliberately limited to plain-text formats. Office and PDF
+round-tripping done badly destroys documents, so ClearRead does not pretend
+to do it.
+
+## Privacy
+
+- **Zero permissions.** The manifest declares none — no internet, no
+  storage, no contacts, nothing. Files are reached only through the system
+  picker and intents you initiate (Storage Access Framework).
+- **Fully offline.** There is no network code path to audit: no `INTERNET`
+  permission means the OS would block it anyway.
+- No accounts, no analytics, no ads, no tracking.
+- Recents and settings live in app-private storage. A document leaves the
+  device only through the system share sheet, when you tap Share.
+
+## Screenshots
+
+<!-- TODO: replace placeholders with real device screenshots before release. -->
+
+| Home | Editor | PDF | Office |
+|---|---|---|---|
+
+| Markdown preview | HTML view | Settings | Hebrew RTL |
+|---|---|---|---|
+
+## Building
+
+No Gradle, no AndroidX. You need:
+
+- JDK 17
+- Android SDK with platform 35 and build-tools 35.0.0
+- Kotlin compiler (`kotlinc`, developed against 2.0.21)
+
+```sh
+./build.sh
+```
+
+The script compiles resources with `aapt2`, Kotlin with `kotlinc`, dexes
+with `d8`, then zipaligns and signs with `apksigner`. Signing uses your own
+keystore, kept **outside** the repository — never commit a keystore or its
+password (see `.gitignore`).
+
+JVM tests cover detection, charset handling, office/RTF/legacy parsing,
+Markdown, HTML sanitizing, chunking, and save/reliability logic, plus grep
+guards that keep raw colors/sizes out of the UI code. Compile the pure-logic
+sources together with `tests/TestMain.kt` (`kotlinc -include-runtime`) and
+run the resulting jar from the source directory.
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is organized and
+[docs/decisions/](docs/decisions/) for the reasoning behind the major
+choices.
+
+## Status and honest limits
+
+ClearRead is under active development and **not yet a polished public
+release**. In particular:
+
+- It has **not been systematically tested on physical devices or an
+  emulator**. Verification so far is JVM unit tests plus rendered QA
+  previews inspected by eye; those previews are replicas of the UI, not
+  device screenshots. Real-device feel — keyboard/IME behavior, intent
+  chooser behavior per OEM, PDF zoom, backdrop-blur performance, Hebrew
+  glyph rendering, and SAF write-back per storage provider — still needs
+  on-device confirmation.
+- Legacy DOC/XLS/PPT support is text extraction only; layout, images, and
+  some content will be missing.
+- Office rendering is a readable approximation (structure, emphasis,
+  tables), not pixel-faithful layout. Embedded media is not rendered.
+- Saving through SAF cannot atomically replace a file the way a
+  temp-file-and-rename can on a normal filesystem. ClearRead writes in
+  chunks, flushes, verifies the resulting size, and keeps your edits marked
+  dirty on any failure — but a crash mid-write can still leave a truncated
+  file. Keep backups of documents you cannot lose.
+- Files over the 64 MB cap are refused rather than opened partially.
+
+Bug reports with the file type, Android version, and what you expected vs.
+saw are very welcome.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+MIT — see [LICENSE](LICENSE).

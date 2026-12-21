@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ClearRead adaptive foreground: magnifier over page.
+     White page + folded corner (#98989C) + text lines (#4B4B4D);
+     magnifier white ring, #2C2C2E lens, magnified lines inside.
+     All shapes inside the 66dp adaptive safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- page -->
+    <path android:fillColor="#FFFFFF" android:strokeColor="#4B4B4D"
+        android:strokeWidth="1.4"
+        android:pathData="M34,23 L62,23 L67,28 L67,72 Q67,77 62,77 L34,77 Q29,77 29,72 L29,28 Q29,23 34,23 Z" />
+    <!-- folded corner -->
+    <path android:fillColor="#98989C"
+        android:pathData="M55,23 L67,35 L55,35 Z" />
+    <path android:strokeColor="#4B4B4D" android:strokeWidth="1.4"
+        android:fillColor="#00000000"
+        android:pathData="M55,23 L55,35 L67,35" />
+    <!-- text lines -->
+    <path android:strokeColor="#4B4B4D" android:strokeWidth="3.6"
+        android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M37,43 L59,43 M37,52 L59,52 M37,61 L50,61" />
+    <!-- magnifier handle: dark underlay, white core -->
+    <path android:strokeColor="#1E1E1E" android:strokeWidth="11"
+        android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M75,75 L86,86" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="7.4"
+        android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M75,75 L86,86" />
+    <!-- magnifier ring: dark outline, white ring, dark lens -->
+    <path android:fillColor="#1E1E1E"
+        android:pathData="M44,64 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M45.4,64 a18.6,18.6 0 1,0 37.2,0 a18.6,18.6 0 1,0 -37.2,0" />
+    <path android:fillColor="#2C2C2E"
+        android:pathData="M49.2,64 a14.8,14.8 0 1,0 29.6,0 a14.8,14.8 0 1,0 -29.6,0" />
+    <!-- magnified lines inside the lens -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="3.2"
+        android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M57,60 L71,60" />
+    <path android:strokeColor="#98989C" android:strokeWidth="3.2"
+        android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M57,68 L67,68" />
+</vector>
