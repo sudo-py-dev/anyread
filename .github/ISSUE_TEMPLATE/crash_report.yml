@@ -1,0 +1,59 @@
+name: Crash report
+description: Report a crash (the app can prefill this from Settings > Crash reports)
+title: "Crash: "
+labels: [bug, crash]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Minimal info only. Do not paste file content, file names, or personal data.
+  - type: input
+    id: app_version
+    attributes:
+      label: App version
+      placeholder: "1.8.0"
+    validations:
+      required: true
+  - type: input
+    id: android_version
+    attributes:
+      label: Android version
+      placeholder: "Android 15 (API 35)"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device model
+      placeholder: "Google Pixel 9"
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Screen / action
+      placeholder: "pdf / open pdf"
+    validations:
+      required: true
+  - type: input
+    id: exception
+    attributes:
+      label: Exception
+      placeholder: "java.lang.IllegalStateException"
+    validations:
+      required: true
+  - type: textarea
+    id: stack
+    attributes:
+      label: Stack (top frames)
+      description: Class.method:line lines from the in-app report.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: What were you doing?
+      description: Steps before the crash. File type is enough (e.g. "opening a PDF") — no file name or content.
+    validations:
+      required: false

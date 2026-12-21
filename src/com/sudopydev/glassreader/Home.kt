@@ -370,6 +370,51 @@ fun MainActivity.showSettings() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
+    // Crash-guard row (v1.9.1, user: "I dont see the crash guard"):
+    // shield icon + label + live status, near the top of Settings,
+    // always visible whether or not any crash was recorded.
+    fun crashRow() {
+        val count = CrashReport.reportCount(crashLog())
+        val status = when {
+            count == 0 -> Strings["noCrashes"]
+            count == 1 -> Strings["crashCountOne"]
+            else -> Strings["crashCountMany"].format(count)
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(Tokens.Space.sm), dp(Tokens.Space.xl),
+                dp(Tokens.Space.xxs), dp(Tokens.Space.xl))
+            minimumHeight = dp(Tokens.Size.touchMin.toFloat())
+            m3Button(Strings["crashReports"] + ": " + status)
+            tooltipText = null
+        }
+        row.addView(IconView(this, "shield", pal.text2),
+            LinearLayout.LayoutParams(dp(Tokens.Space.page),
+                dp(Tokens.Space.page)))
+        row.addView(space(dp(Tokens.Space.xl), 1))
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        texts.addView(tv(Strings["crashReports"], Tokens.Type.labelPlus,
+            pal.text))
+        texts.addView(tv(status, Tokens.Type.small, pal.text2).apply {
+            setPadding(0, dp(Tokens.Space.micro), 0, 0); maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        row.addView(texts, LinearLayout.LayoutParams(0,
+            ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(IconView(this,
+            if (Strings.hebrew) "chevL" else "chevR", pal.text3),
+            LinearLayout.LayoutParams(dp(Tokens.Space.page),
+                dp(Tokens.Space.page)))
+        row.setOnClickListener { showCrashReport(false, backToSettings = true) }
+        row.pressSpring()
+        target.addView(row, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
     fun toggleRow(label: String, value: Boolean, onToggle: (Boolean) -> Unit) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -418,6 +463,8 @@ fun MainActivity.showSettings() {
         "he" -> "עברית"
         else -> Strings["system"]
     }) { showLanguage() }
+    hairline()
+    crashRow()
     endCard()
 
     sectionLabel(Strings["editor"])

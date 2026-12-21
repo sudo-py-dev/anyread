@@ -173,3 +173,15 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+
+## Crash reports
+
+If ClearRead crashes, the next launch shows a clean report screen
+instead of reopening whatever crashed. The report is minimal: app
+version, Android version, device model, screen/action, exception
+class and top stack frames — never file content, file names, URIs,
+or personal data. Nothing is sent automatically; you choose Copy,
+Share, or Open GitHub issue (prefilled with the
+[crash report template](.github/ISSUE_TEMPLATE/crash_report.yml)).
+Past reports live in Settings > Crash reports and can be cleared.

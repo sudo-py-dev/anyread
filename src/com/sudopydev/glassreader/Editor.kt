@@ -764,13 +764,33 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
                         }
                         stream.flush()
                     }
-                    val (reported, mt) = fileMeta(target)
-                    if (WriteVerify.check(data.size.toLong(), reported) ==
-                        WriteVerify.Result.MISMATCH) {
-                        verifyFailed = true
-                        throw IllegalStateException("Size mismatch after save")
+                    // Verify by CONTENT read-back, not provider SIZE:
+                    // a just-created SAF document often reports 0/stale
+                    // size (v1.7.0 false failure). Retries let the
+                    // provider settle; matching bytes always pass.
+                    var mt = 0L
+                    val verdict = WriteVerify.verifyWithRetries(
+                        data.size.toLong(),
+                        sleep = { Thread.sleep(it) }) {
+                        val (reported, m) = fileMeta(target)
+                        mt = m
+                        val readBack = try {
+                            contentResolver.openInputStream(target)?.use {
+                                WriteVerify.compareStream(data, it)
+                            } ?: WriteVerify.ReadBack.UNAVAILABLE
+                        } catch (e: Exception) {
+                            WriteVerify.ReadBack.UNAVAILABLE
+                        }
+                        reported to readBack
                     }
-                    metaAfter = reported to mt
+                    if (verdict == WriteVerify.Result.MISMATCH) {
+                        verifyFailed = true
+                        throw IllegalStateException(
+                            "Saved content doesn't match what was written")
+                    }
+                    // True size is what we wrote+verified, even if the
+                    // provider still reports a stale SIZE.
+                    metaAfter = data.size.toLong() to mt
                     if (isNew) newName = displayName(target)
                 }
             } catch (e: Exception) {

@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -35,6 +36,11 @@ class MainActivity : Activity() {
 
     lateinit var pal: Palette
     val io = Executors.newFixedThreadPool(3)
+    /** ALL PdfRenderer access (ctor/pageCount/openPage/render/tile/
+     *  close/FD) runs on this one thread: PdfRenderer is not
+     *  thread-safe, and close must never race or block behind a
+     *  native render on the UI thread (v1.10.0 native-crash audit). */
+    val pdfExecutor = Executors.newSingleThreadExecutor()
     val ui = Handler(Looper.getMainLooper())
     lateinit var root: FrameLayout
     lateinit var contentHost: FrameLayout
@@ -63,6 +69,8 @@ class MainActivity : Activity() {
     var homeGeneration = 0
     private var destroyed = false
     var loadingBar: android.widget.ProgressBar? = null
+    /** Last user-visible action, for the minimal crash report. */
+    @Volatile var lastAction = "launch"
     var loadingPct: TextView? = null
 
     val prefs by lazy { getSharedPreferences("glassreader", MODE_PRIVATE) }
@@ -164,6 +172,7 @@ class MainActivity : Activity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installCrashGuard()
         super.onCreate(savedInstanceState)
         applyLanguage()
         applyTheme()
@@ -186,8 +195,27 @@ class MainActivity : Activity() {
         lastConfig = Configuration(resources.configuration)
         // Restored state wins: never replay the original intent after
         // recreation/process death (it would drop restored edits).
+        // After a crash: clean report screen first, never auto-reopen
+        // the crashing screen (no crash loop). Restore is explicit.
+        val javaPending = prefs.getBoolean("crashPending", false)
+        val prevCrumb = readBreadcrumb()
+        val unclean = CrashReport.shouldReportUnclean(
+            prevCrumb, javaPending, appVersionName())
+        // This run is now "running": marker+breadcrumb from here on.
+        breadcrumb("launch", "start", "")
+        if (javaPending) {
+            prefs.edit().putBoolean("crashPending", false).apply()
+            showCrashReport(fromCrash = true)
+            return
+        }
+        if (unclean && prevCrumb != null) {
+            // Native crash / system kill: no Java report exists.
+            recordUnclean(prevCrumb)
+            showCrashReport(fromCrash = true, unclean = true)
+            return
+        }
         val restored = savedInstanceState?.getBundle("screenState")
-        if (restored != null && restoreState(restored)) return
+        if (restored != null && guard("restore") { restoreState(restored) } == true) return
         val handled = handleIntent(intent)
         if (!handled) showHome()
     }
@@ -198,13 +226,32 @@ class MainActivity : Activity() {
         catch (e: Exception) { /* state too large etc: reopen by intent */ }
     }
 
+    override fun onPause() {
+        persistRecovery()
+        super.onPause()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Foreground again: running marker back on.
+        breadcrumb(currentScreen, lastAction, "")
+    }
+
+    override fun onStop() {
+        // Clean background: a later system kill is not a crash.
+        clearRunningMarker()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         destroyed = true
         try { screenTeardown?.invoke() } catch (e: Exception) { }
         screenTeardown = null
         activePending?.cancelled = true
         ui.removeCallbacksAndMessages(null)
+        if (isFinishing) clearRunningMarker()
         io.shutdownNow()
+        pdfExecutor.shutdown() // queued renderer close still runs
         super.onDestroy()
     }
 
@@ -241,6 +288,340 @@ class MainActivity : Activity() {
         else handleIntent(intent)
     }
 
+    // ---------- crash guard + minimal report (v1.8.0) ----------
+    fun appVersionName(): String = try {
+        @Suppress("DEPRECATION")
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"
+    } catch (e: Exception) { "unknown" }
+
+    private fun crashInfo(error: Throwable): CrashReport.Info =
+        CrashReport.fromThrowable(
+            appVersionName(),
+            "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")",
+            Build.MANUFACTURER + " " + Build.MODEL,
+            currentScreen, lastAction, error)
+
+    /** Append to the bounded local crash log. Synchronous + tiny so
+     *  it survives the process dying right after. */
+    fun recordCrash(error: Throwable): String {
+        val report = CrashReport.format(crashInfo(error))
+        try {
+            val file = java.io.File(filesDir, "crash-log.txt")
+            val existing = if (file.exists()) file.readText() else ""
+            file.writeText(CrashReport.appendToLog(existing, report))
+        } catch (_: Throwable) { }
+        return report
+    }
+
+    fun crashLog(): String = try {
+        val file = java.io.File(filesDir, "crash-log.txt")
+        if (file.exists()) file.readText() else ""
+    } catch (_: Throwable) { "" }
+
+    fun clearCrashLog() {
+        try { java.io.File(filesDir, "crash-log.txt").delete() }
+        catch (_: Throwable) { }
+    }
+
+    // ---- unclean-shutdown marker + breadcrumbs (v1.10.0) ----
+    private fun markerFile() = java.io.File(filesDir, "running.marker")
+
+    /** Sync-write marker+breadcrumb BEFORE a risky op, so a native
+     *  crash / LMK kill leaves evidence. Detail = render params
+     *  only; callers must never pass file name/URI/content. */
+    fun breadcrumb(screen: String, action: String, detail: String) {
+        lastAction = action
+        try {
+            val text = CrashReport.formatBreadcrumb(CrashReport.Breadcrumb(
+                appVersionName(), screen, action, detail))
+            java.io.FileOutputStream(markerFile()).use { out ->
+                out.write(text.toByteArray(Charsets.UTF_8))
+                out.fd.sync()
+            }
+        } catch (_: Throwable) { }
+    }
+
+    private fun readBreadcrumb(): CrashReport.Breadcrumb? = try {
+        val f = markerFile()
+        if (f.exists()) CrashReport.parseBreadcrumb(f.readText()) else null
+    } catch (_: Throwable) { null }
+
+    private fun clearRunningMarker() {
+        try { markerFile().delete() } catch (_: Throwable) { }
+    }
+
+    private fun recordUnclean(crumb: CrashReport.Breadcrumb) {
+        try {
+            val report = CrashReport.uncleanReport(appVersionName(),
+                "Android " + Build.VERSION.RELEASE +
+                    " (API " + Build.VERSION.SDK_INT + ")",
+                Build.MANUFACTURER + " " + Build.MODEL, crumb)
+            val file = java.io.File(filesDir, "crash-log.txt")
+            val existing = if (file.exists()) file.readText() else ""
+            file.writeText(CrashReport.appendToLog(existing, report))
+        } catch (_: Throwable) { }
+    }
+
+    /** Global handler: record + flag, then delegate to the system
+     *  handler. Next launch shows the report screen instead of
+     *  reopening whatever crashed — no blank screen, no loop. */
+    private fun installCrashGuard() {
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                recordCrash(error)
+                getSharedPreferences("glassreader", MODE_PRIVATE).edit()
+                    .putBoolean("crashPending", true).commit()
+            } catch (_: Throwable) { }
+            if (previous != null) previous.uncaughtException(thread, error)
+            else {
+                android.os.Process.killProcess(android.os.Process.myPid())
+                kotlin.system.exitProcess(10)
+            }
+        }
+    }
+
+    /** Per-screen guard: a failure becomes a recorded report +
+     *  clean dialog/home, never a crash or blank screen. */
+    fun <T> guard(action: String, block: () -> T): T? {
+        lastAction = action
+        return try { block() } catch (e: Throwable) {
+            if (e is InterruptedException) throw e
+            recordCrash(e)
+            ui.post {
+                if (!destroyed) {
+                    showHome()
+                    showDialog(Strings["crashTitle"], Strings["crashBody"],
+                        Strings["viewReport"], { showCrashReport(false) },
+                        Strings["ok"])
+                }
+            }
+            null
+        }
+    }
+
+    /** Persist last-screen snapshot (incl. dirty editor text when it
+     *  fits RestorePolicy) so a crash can offer explicit Restore.
+     *  Local only; never part of the crash report. */
+    fun persistRecovery() {
+        try {
+            val state = stateProvider?.invoke() ?: return
+            val edit = prefs.edit()
+            for (key in prefs.all.keys.filter { it.startsWith("rec_") })
+                edit.remove(key)
+            for (key in state.keySet()) {
+                when (val v = state.get(key)) {
+                    is String -> edit.putString("rec_" + key, v)
+                    is Int -> edit.putInt("rec_" + key, v)
+                    is Boolean -> edit.putBoolean("rec_" + key, v)
+                }
+            }
+            edit.apply()
+        } catch (_: Throwable) { }
+    }
+
+    private fun recoveryBundle(): Bundle? {
+        val keys = prefs.all.keys.filter { it.startsWith("rec_") }
+        if (keys.isEmpty()) return null
+        val bundle = Bundle()
+        for (key in keys) {
+            val name = key.removePrefix("rec_")
+            when (val v = prefs.all[key]) {
+                is String -> bundle.putString(name, v)
+                is Int -> bundle.putInt(name, v)
+                is Boolean -> bundle.putBoolean(name, v)
+            }
+        }
+        return bundle
+    }
+
+    fun copyReport(report: String) {
+        try {
+            val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText(
+                "ClearRead crash report", report))
+            toast(Strings["copied"])
+        } catch (e: Exception) { toast(Strings["unsupported"]) }
+    }
+
+    fun shareReport(report: String) {
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "ClearRead crash report")
+                putExtra(Intent.EXTRA_TEXT, report)
+            }
+            startActivity(Intent.createChooser(send, Strings["share"]))
+        } catch (e: Exception) { toast(Strings["unsupported"]) }
+    }
+
+    fun openCrashIssue(report: String) {
+        try {
+            val url = CrashReport.issueUrl(CrashReport.parse(report))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) { toast(Strings["linkBlocked"]) }
+    }
+
+    /** Clean crash-report screen (v1.9.1 discoverable): guard-active
+     *  empty state with sample preview when no crash, minimal report
+     *  + Copy / Share / GitHub issue / Restore / Clear when there is. */
+    fun showCrashReport(fromCrash: Boolean, showSample: Boolean = false,
+                        backToSettings: Boolean = false,
+                        unclean: Boolean = false) {
+        onBackAction = { if (backToSettings) showSettings() else showHome(); true }
+        val log = crashLog()
+        val report = CrashReport.latestReport(log)
+        val count = CrashReport.reportCount(log)
+        val sample = CrashReport.sampleReport(appVersionName(),
+            "Android " + Build.VERSION.RELEASE +
+                " (API " + Build.VERSION.SDK_INT + ")",
+            Build.MANUFACTURER + " " + Build.MODEL)
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pageMargin(), dp(Tokens.Space.sm), pageMargin(),
+                dp(Tokens.Space.section))
+        }
+        fun actionRow(label: String, primary: Boolean, act: () -> Unit) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                minimumHeight = dp(Tokens.Size.touchMin.toFloat())
+                background = GradientDrawable().apply {
+                    cornerRadius = dpF(Tokens.Radius.pill)
+                    setColor(if (primary) pal.accent else pal.surface)
+                }
+                m3Button(label); tooltipText = null
+                pressSpring()
+                setOnClickListener { act() }
+            }
+            row.addView(tv(bidi(label), Tokens.Type.label,
+                if (primary) pal.onAccent else pal.text, bold = true,
+                gravity = Gravity.CENTER).apply {
+                setPadding(dp(Tokens.Space.md), dp(Tokens.Space.xl),
+                    dp(Tokens.Space.md), dp(Tokens.Space.xl))
+            })
+            col.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(Tokens.Space.xl)
+            })
+        }
+        fun reportCard(text: String) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(Tokens.Space.xxl), dp(Tokens.Space.xl),
+                    dp(Tokens.Space.xxl), dp(Tokens.Space.xl))
+                background = GradientDrawable().apply {
+                    cornerRadius = dpF(Tokens.Radius.card); setColor(pal.surface)
+                }
+            }
+            card.addView(tv(text, Tokens.Type.small, pal.text2).apply {
+                typeface = Typeface.MONOSPACE
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                textDirection = View.TEXT_DIRECTION_LTR
+                setTextIsSelectable(true)
+            })
+            col.addView(card, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(Tokens.Space.xl)
+            })
+        }
+        fun sampleActions() {
+            actionRow(Strings[if (showSample) "hideSample" else "previewSample"],
+                report.isBlank()) {
+                showCrashReport(fromCrash, !showSample, backToSettings)
+            }
+            if (showSample) {
+                col.addView(tv(Strings["sampleNote"], Tokens.Type.small,
+                    pal.text3).apply {
+                    setPadding(0, dp(Tokens.Space.xl), 0, 0)
+                })
+                reportCard(sample)
+            }
+            actionRow(Strings["copySample"], false) { copyReport(sample) }
+            actionRow(Strings["githubIssue"], false) { openCrashIssue(sample) }
+        }
+        if (report.isBlank()) {
+            // Empty state: prove the guard exists and is on.
+            val hero = FrameLayout(this).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL; setColor(pal.surface)
+                    setStroke(dp(Tokens.Space.hairline), pal.divider)
+                }
+                addView(IconView(this@MainActivity, "shield", pal.text),
+                    FrameLayout.LayoutParams(dp(Tokens.Space.hero),
+                        dp(Tokens.Space.hero), Gravity.CENTER))
+            }
+            col.addView(hero, LinearLayout.LayoutParams(
+                dp(Tokens.Size.touchMin.toFloat() + Tokens.Space.section),
+                dp(Tokens.Size.touchMin.toFloat() + Tokens.Space.section)
+            ).apply { gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(Tokens.Space.section) })
+            col.addView(tv(Strings["crashGuardOn"], Tokens.Type.headline,
+                pal.text, bold = true, gravity = Gravity.CENTER).apply {
+                setPadding(0, dp(Tokens.Space.xxl), 0, 0)
+            })
+            col.addView(tv(Strings["noCrashes"], Tokens.Type.label,
+                pal.text2, gravity = Gravity.CENTER).apply {
+                setPadding(0, dp(Tokens.Space.md), 0, 0)
+            })
+            col.addView(tv(Strings["crashEmptyBody"], Tokens.Type.body,
+                pal.text2).apply {
+                setPadding(0, dp(Tokens.Space.xxl), 0, 0)
+                setLineSpacing(dpF(Tokens.Space.fine), 1f)
+            })
+            col.addView(tv(Strings["crashContains"], Tokens.Type.body,
+                pal.text2).apply {
+                setPadding(0, dp(Tokens.Space.xl), 0, 0)
+                setLineSpacing(dpF(Tokens.Space.fine), 1f)
+            })
+            col.addView(tv(Strings["crashNever"], Tokens.Type.body,
+                pal.text2).apply {
+                setPadding(0, dp(Tokens.Space.xl), 0, 0)
+                setLineSpacing(dpF(Tokens.Space.fine), 1f)
+            })
+            sampleActions()
+        } else {
+            col.addView(tv(Strings[if (unclean) "closedTitle" else "crashTitle"],
+                Tokens.Type.headline, pal.text, bold = true))
+            col.addView(tv(Strings[if (unclean) "closedBody" else "crashBody"],
+                Tokens.Type.body, pal.text2)
+                .apply { setPadding(0, dp(Tokens.Space.lg), 0, 0) })
+            col.addView(tv(Strings["crashGuardOn"] + " · " + when {
+                count == 1 -> Strings["crashCountOne"]
+                else -> Strings["crashCountMany"].format(count)
+            }, Tokens.Type.small, pal.text3).apply {
+                setPadding(0, dp(Tokens.Space.md), 0, 0)
+            })
+            reportCard(report)
+            actionRow(Strings["githubIssue"], true) { openCrashIssue(report) }
+            actionRow(Strings["copyReport"], false) { copyReport(report) }
+            actionRow(Strings["share"], false) { shareReport(report) }
+            val recovery = recoveryBundle()
+            if (fromCrash && recovery != null &&
+                recovery.getString("screen") in setOf("editor", "pdf", "office")) {
+                actionRow(Strings["restoreLast"], false) {
+                    if (guard("restore last screen") {
+                            restoreState(recovery) } != true) showHome()
+                }
+            }
+            sampleActions()
+            actionRow(Strings["clearReports"], false) {
+                clearCrashLog()
+                showCrashReport(false, backToSettings = backToSettings)
+            }
+        }
+        val top = makeTopBar(Strings["crashReports"], null,
+            { if (backToSettings) showSettings() else showHome() },
+            emptyList())
+        setScreen("crash", scrollable(readingColumn(col),
+            bottomPad = navBarHeight() + dp(Tokens.Space.xxxl)), top, null)
+        stateProvider = { Bundle().apply { putString("screen", "home") } }
+    }
+
+
     fun applyTheme() {
         val systemDark = (resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
@@ -275,6 +656,7 @@ class MainActivity : Activity() {
                 if (pal.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         when (currentScreen) {
             "settings" -> showSettings()
+            "crash" -> showCrashReport(false)
             "appearance" -> showAppearance()
             "language" -> showLanguage()
             "encoding" -> showEncoding()
@@ -352,6 +734,7 @@ class MainActivity : Activity() {
             for (i in 0 until contentHost.childCount) oldChildren.add(contentHost.getChildAt(i))
         }
         currentScreen = screen
+        breadcrumb(screen, "show " + screen, "")
         topBar = top; bottomBar = bottom
         contentHost.removeAllViews()
         contentHost.addView(view, matchParent())
@@ -412,6 +795,20 @@ class MainActivity : Activity() {
                     .start()
             }
         }
+        // Alpha safeguard (v1.9.0, PDF screenshot: top bar invisible):
+        // if the enter animation is interrupted (pause, rapid screen
+        // change, animator hiccup) alpha can stick below 1 forever.
+        // Force final state once the animation should be done.
+        val settleMs = Tokens.Motion.screenMs + Tokens.Motion.exitMs
+        contentHost.postDelayed({
+            for (v in incoming) {
+                if (v.isAttachedToWindow && v.alpha < 1f) {
+                    v.animate().cancel()
+                    v.alpha = 1f; v.translationX = 0f; v.translationY = 0f
+                    v.scaleX = 1f; v.scaleY = 1f
+                }
+            }
+        }, settleMs)
     }
 
     private var statusBarId = -2

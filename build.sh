@@ -6,7 +6,7 @@ set -euo pipefail
 umask 077
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION_NAME="1.7.0"
+VERSION_NAME="1.10.0"
 APP_NAME="ClearRead"
 
 export JAVA_HOME="${JAVA_HOME:?set JAVA_HOME to a JDK 17}"

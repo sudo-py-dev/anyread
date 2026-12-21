@@ -405,8 +405,8 @@ fun main() {
     check(glassSrc.contains("blackBg") && glassSrc.contains("0xFF000000"),
         "palette true-black variant")
     val stringsSrc = java.io.File("src/com/sudopydev/glassreader/Strings.kt").readText()
-    check(stringsSrc.contains("Version 1.7.0") && stringsSrc.contains("גרסה 1.7.0"),
-        "version string 1.7.0 both languages")
+    check(stringsSrc.contains("Version 1.10.0") && stringsSrc.contains("גרסה 1.10.0"),
+        "version string 1.10.0 both languages")
     check(stringsSrc.contains("\"appearance\" to \"מראה\""), "appearance hebrew string")
 
 // v1.4.1 tokens: single source, no magic values elsewhere.
@@ -955,7 +955,7 @@ fun main() {
         "baseline = saved snapshot only")
     check(editor160.contains("SaveGate") && editor160.contains("stillSaving"),
         "concurrent save gate + queue")
-    check(editor160.contains("WriteVerify.check") &&
+    check(editor160.contains("WriteVerify.verifyWithRetries") &&
         editor160.contains("stream.write(data, off, n)"),
         "chunked write + verify")
     check(editor160.contains("StrictEncode.encode"), "strict encode off UI")
@@ -982,7 +982,8 @@ fun main() {
             pdf160.indexOf("renderPage(wanted"),
         "pdf page captured before render")
     check(pdf160.contains("synchronized(renderLock)") &&
-        pdf160.contains("closed.set(true)"), "pdf close/render lock")
+        pdf160.contains("compareAndSet(false, true)"),
+        "pdf close/render serialized")
     check(pdf160.contains("entryRemoved") && pdf160.contains("recycle()"),
         "pdf recycle on evict")
     check(pdf160.contains("input.isAttachedToWindow"),
@@ -998,19 +999,19 @@ fun main() {
     check(manifest160.contains(".DOCX") && manifest160.contains(".HTML") &&
         manifest160.contains(".RTF") && manifest160.contains(".CSV"),
         "uppercase extension variants")
-    check(manifest160.contains("versionCode=\"14\"") &&
-        manifest160.contains("versionName=\"1.7.0\""), "v1.7.0 code14")
+    check(manifest160.contains("versionCode=\"18\"") &&
+        manifest160.contains("versionName=\"1.10.0\""), "v1.10.0 code18")
     check(Strings.parityOk(), "HE/EN parity after new strings")
-    check(Strings["version"].contains("1.7.0"), "version string 1.7.0")
+    check(Strings["version"].contains("1.10.0"), "version string 1.10.0")
 
     // ---- v1.7.0: ClearRead rebrand + icon + percent-chip leak ----
     val wasHebrew = Strings.hebrew
     Strings.hebrew = false
     eq(Strings["app"], "ClearRead", "app name EN ClearRead")
-    eq(Strings["version"], "Version 1.7.0", "version EN 1.7.0")
+    eq(Strings["version"], "Version 1.10.0", "version EN 1.10.0")
     Strings.hebrew = true
     eq(Strings["app"], "ClearRead", "app name HE ClearRead (Latin brand)")
-    eq(Strings["version"], "גרסה 1.7.0", "version HE 1.7.0")
+    eq(Strings["version"], "גרסה 1.10.0", "version HE 1.10.0")
     Strings.hebrew = wasHebrew
     val manifest170 = java.io.File("AndroidManifest.xml").readText()
     check(manifest170.contains("package=\"com.sudopydev.glassreader\""),
@@ -1029,8 +1030,8 @@ fun main() {
     check(!userVisible.contains("Glass Reader"),
         "no Glass Reader remnant in src/res")
     check(java.io.File("build.sh").readText().contains("APP_NAME=\"ClearRead\"") &&
-        java.io.File("build.sh").readText().contains("VERSION_NAME=\"1.7.0\""),
-        "build.sh ClearRead 1.7.0")
+        java.io.File("build.sh").readText().contains("VERSION_NAME=\"1.10.0\""),
+        "build.sh ClearRead 1.10.0")
     check(java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
         .contains("Strings[\"app\"]"), "home/settings title from app string")
     // Icon: adaptive fg/bg/monochrome + legacy mipmaps all densities
@@ -1167,6 +1168,385 @@ fun main() {
     check(main170.contains("prefs.getString(\"encoding\""),
         "encoding choice persisted")
     check(Strings.parityOk(), "HE/EN parity after encoding strings")
+
+
+    // ---- v1.7.1: save verify by content, stale provider SIZE ----
+    // Screenshot repro: new Untitled "hello this is co" (16 bytes),
+    // provider reports SIZE 0 right after SAF create+write.
+    val hello = "hello this is co".toByteArray(Charsets.UTF_8)
+    eq(hello.size, 16, "repro text is 16 bytes")
+    eq(WriteVerify.decide(16, 0, WriteVerify.ReadBack.MATCH),
+        WriteVerify.Result.OK, "stale SIZE 0 + content match = OK")
+    eq(WriteVerify.decide(16, -1, WriteVerify.ReadBack.MATCH),
+        WriteVerify.Result.OK, "unknown SIZE + content match = OK")
+    eq(WriteVerify.decide(16, 999, WriteVerify.ReadBack.MATCH),
+        WriteVerify.Result.OK, "wrong SIZE + content match = OK")
+    eq(WriteVerify.decide(16, 16, WriteVerify.ReadBack.DIFFER),
+        WriteVerify.Result.MISMATCH, "right SIZE + content differ = fail")
+    eq(WriteVerify.decide(16, 0, WriteVerify.ReadBack.UNAVAILABLE),
+        WriteVerify.Result.MISMATCH, "no read-back + stale SIZE = fail")
+    eq(WriteVerify.decide(16, -1, WriteVerify.ReadBack.UNAVAILABLE),
+        WriteVerify.Result.UNKNOWN, "no read-back + unknown SIZE = unknown")
+    // Stream compare: exact, shorter, longer, different, empty, BOM bytes
+    fun cmp(data: ByteArray, back: ByteArray) = WriteVerify.compareStream(
+        data, java.io.ByteArrayInputStream(back))
+    eq(cmp(hello, hello), WriteVerify.ReadBack.MATCH, "read-back exact")
+    eq(cmp(hello, hello.copyOf(10)), WriteVerify.ReadBack.DIFFER,
+        "read-back truncated differs")
+    eq(cmp(hello, hello + byteArrayOf(0x0A)), WriteVerify.ReadBack.DIFFER,
+        "read-back longer differs")
+    eq(cmp(hello, "hello this is XX".toByteArray()), WriteVerify.ReadBack.DIFFER,
+        "read-back same length different bytes differs")
+    eq(cmp(ByteArray(0), ByteArray(0)), WriteVerify.ReadBack.MATCH,
+        "read-back empty file matches")
+    eq(cmp(ByteArray(0), byteArrayOf(1)), WriteVerify.ReadBack.DIFFER,
+        "read-back empty vs 1 byte differs")
+    val bomData = StrictEncode.encode("hi", "UTF-8", true)
+    eq(cmp(bomData, bomData), WriteVerify.ReadBack.MATCH,
+        "read-back BOM bytes exact (no double-count)")
+    val bigData = ByteArray(200_000) { (it % 251).toByte() }
+    eq(cmp(bigData, bigData), WriteVerify.ReadBack.MATCH,
+        "read-back multi-chunk exact")
+    // Retry loop simulating providers settling
+    var sleeps = 0
+    var tries = 0
+    val staleThenMatch = WriteVerify.verifyWithRetries(16, { sleeps++ }) {
+        tries++
+        if (tries < 3) 0L to WriteVerify.ReadBack.UNAVAILABLE
+        else 0L to WriteVerify.ReadBack.MATCH // SIZE still stale, content fine
+    }
+    eq(staleThenMatch, WriteVerify.Result.OK, "retry: stale SIZE settles to match")
+    eq(tries, 3, "retry stopped at first OK")
+    eq(sleeps, 2, "retry slept between attempts only")
+    var tries2 = 0
+    val alwaysDiffer = WriteVerify.verifyWithRetries(16, {}) {
+        tries2++; 16L to WriteVerify.ReadBack.DIFFER
+    }
+    eq(alwaysDiffer, WriteVerify.Result.MISMATCH, "retry: real differ still fails")
+    eq(tries2, 4, "retry exhausted all attempts before failing")
+    val unknownAccepted = WriteVerify.verifyWithRetries(16, {}) {
+        -1L to WriteVerify.ReadBack.UNAVAILABLE
+    }
+    eq(unknownAccepted, WriteVerify.Result.OK,
+        "unknown size + no read-back tolerated, never false-fail")
+    val sizeFallbackOk = WriteVerify.verifyWithRetries(16, {}) {
+        16L to WriteVerify.ReadBack.UNAVAILABLE
+    }
+    eq(sizeFallbackOk, WriteVerify.Result.OK, "size fallback OK without read-back")
+    // Wiring: editor verifies by read-back with retries
+    val editor171 = java.io.File(
+        "src/com/sudopydev/glassreader/Editor.kt").readText()
+    check(editor171.contains("verifyWithRetries") &&
+        editor171.contains("compareStream") &&
+        editor171.contains("openInputStream(target)"),
+        "editor save verifies content read-back with retries")
+    check(!editor171.contains("Size mismatch after save"),
+        "old size-only failure path gone")
+
+    // --- v1.8.0 crash report: minimal, no personal data ---
+    val secretError = IllegalStateException(
+        "failed content://com.example/secret-file.pdf for user@example.com")
+    val info = CrashReport.fromThrowable("1.8.0", "Android 15 (API 35)",
+        "Google Pixel 9", "pdf", "open pdf", secretError)
+    val report = CrashReport.format(info)
+    check(report.contains("App version: 1.8.0"), "report app version")
+    check(report.contains("Android: Android 15 (API 35)"), "report android")
+    check(report.contains("Device: Google Pixel 9"), "report device model")
+    check(report.contains("Screen: pdf"), "report screen")
+    check(report.contains("Exception: java.lang.IllegalStateException"),
+        "report exception class")
+    check(!report.contains("secret-file"), "report excludes file name")
+    check(!report.contains("content://"), "report excludes URI")
+    check(!report.contains("user@example.com"), "report excludes personal data")
+    check(!report.contains("failed content"), "report excludes exception message")
+    check(info.frames.size <= CrashReport.MAX_FRAMES, "report frames bounded")
+    check(info.frames.all { !it.contains(".kt") && !it.contains("/") },
+        "frames class.method:line only, no file paths")
+    // sanitize strips hostile field content
+    eq(CrashReport.sanitizeField("a/b\\c:d;e\nf"), "a/bcdef",
+        "sanitize strips separators/newlines")
+    check(CrashReport.sanitizeField("x".repeat(200)).length <= 80,
+        "sanitize length cap")
+    // bounded log trims oldest whole reports
+    var log = ""
+    repeat(40) { log = CrashReport.appendToLog(log, report + " #" + it) }
+    check(log.length <= CrashReport.MAX_LOG_CHARS, "crash log bounded")
+    check(CrashReport.latestReport(log).endsWith("#39"),
+        "crash log keeps newest")
+    check(!CrashReport.latestReport(log).contains("#0"),
+        "crash log trimmed oldest")
+    // issue URL: template + fields match crash_report.yml ids, encoded
+    val url = CrashReport.issueUrl(info)
+    check(url.startsWith(CrashReport.ISSUE_URL + "?template=crash_report.yml"),
+        "issue url template")
+    for (field in listOf("app_version=", "android_version=", "device=",
+        "screen=", "exception=", "stack="))
+        check(url.contains(field), "issue url field " + field)
+    check(!url.contains("secret-file") && !url.contains(" "),
+        "issue url encoded, no personal data")
+    // parse round-trip for Settings actions
+    val parsed = CrashReport.parse(report)
+    eq(parsed.appVersion, "1.8.0", "parse app version")
+    eq(parsed.device, "Google Pixel 9", "parse device")
+    eq(parsed.exceptionClass, "java.lang.IllegalStateException",
+        "parse exception")
+    eq(CrashReport.parse("garbage").frames.size, 0, "parse tolerant")
+    // PDF bitmap can never exceed render cache (recycled-display crash)
+    for ((gw, gh) in listOf(612 to 792, 100 to 100_000, 100_000 to 100_000,
+        10_000 to 10_000, 1 to 1)) {
+        val (bw, bh) = PdfRenderPolicy.size(gw, gh, 1600)
+        check(bw.toLong() * bh * 4 < LoadPolicy.PDF_CACHE_BYTES,
+            "pdf bitmap under cache " + gw + "x" + gh)
+    }
+    // wiring greps
+    val main180 = java.io.File(
+        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    check(main180.contains("setDefaultUncaughtExceptionHandler") &&
+        main180.contains("crashPending") &&
+        main180.contains("showCrashReport"),
+        "global crash guard wired, no auto-reopen")
+    val pdf180 = java.io.File(
+        "src/com/sudopydev/glassreader/PdfView.kt").readText()
+    check(!pdf180.contains("oldValue.recycle()"),
+        "pdf eviction never recycles on IO thread")
+    check(pdf180.contains("val pages = pdf.pageCount") &&
+        pdf180.contains("renderFailedShown"),
+        "pdf pageCount on pdf thread + render failure dialog")
+
+
+    // ---- v1.9.0 PDF viewer logic (screenshot: wide strip, 5/1) ----
+    // Invert opt-in only, never dark default
+    check(!PdfLogic.invertDefault(null), "pdf invert default off")
+    check(PdfLogic.invertDefault(true), "pdf invert remembered on")
+    check(!PdfLogic.invertDefault(false), "pdf invert remembered off")
+    // Indicator bidi-isolated LTR
+    eq(PdfLogic.indicator(0, 5), "⁦1 / 5⁩", "pdf indicator 1/5 isolated")
+    eq(PdfLogic.indicator(4, 5), "⁦5 / 5⁩", "pdf indicator 5/5 isolated")
+    check(PdfLogic.indicator(0, 5).first() == '⁦' &&
+        PdfLogic.indicator(0, 5).last() == '⁩', "pdf indicator isolate marks")
+    // Fit modes: portrait A4-ish bitmap in phone viewport
+    val fw = PdfLogic.baseScale(PdfLogic.Fit.WIDTH, 1600, 2263, 1080, 1900)
+    check(kotlin.math.abs(1600 * fw - 1080f) < 1f, "pdf fit width fills width")
+    val fp = PdfLogic.baseScale(PdfLogic.Fit.PAGE, 1600, 2263, 1080, 1900)
+    check(1600 * fp <= 1080f && 2263 * fp <= 1900f, "pdf fit page whole page")
+    val fh = PdfLogic.baseScale(PdfLogic.Fit.HEIGHT, 1600, 2263, 1080, 1900)
+    check(kotlin.math.abs(2263 * fh - 1900f) < 1f, "pdf fit height fills height")
+    eq(PdfLogic.fitFromPref(null), PdfLogic.Fit.WIDTH, "pdf fit default width")
+    eq(PdfLogic.fitFromPref("page"), PdfLogic.Fit.PAGE, "pdf fit pref page")
+    eq(PdfLogic.fitFromPref("junk"), PdfLogic.Fit.WIDTH, "pdf fit pref junk width")
+    // Wide landscape table: strip detection + smart boost
+    check(PdfLogic.isWideStrip(1600, 320, 1080, 1900), "wide table is strip")
+    check(!PdfLogic.isWideStrip(1600, 1131, 1080, 1900), "A4 landscape not strip")
+    check(!PdfLogic.isWideStrip(1600, 2263, 1080, 1900), "portrait not strip")
+    val boost = PdfLogic.initialUserScale(PdfLogic.Fit.WIDTH, 1600, 320, 1080, 1900)
+    check(boost > 1f && boost <= PdfLogic.WIDE_MAX_BOOST, "wide smart boost bounded")
+    val boostedH = 320f * PdfLogic.baseScale(PdfLogic.Fit.WIDTH, 1600, 320, 1080, 1900) * boost
+    check(boostedH > 0.35f * 1900, "wide boosted height readable")
+    eq(PdfLogic.initialUserScale(PdfLogic.Fit.PAGE, 1600, 320, 1080, 1900), 1f,
+        "fit page no boost")
+    eq(PdfLogic.initialUserScale(PdfLogic.Fit.WIDTH, 1600, 2263, 1080, 1900), 1f,
+        "portrait no boost")
+    // Centering + pan clamp
+    eq(PdfLogic.clampTrans(0f, 400f, 1000f), 300f, "pdf center small content")
+    eq(PdfLogic.clampTrans(50f, 2000f, 1000f), 0f, "pdf clamp left edge")
+    eq(PdfLogic.clampTrans(-1500f, 2000f, 1000f), -1000f, "pdf clamp right edge")
+    eq(PdfLogic.clampTrans(-500f, 2000f, 1000f), -500f, "pdf pan inside bounds")
+    eq(PdfLogic.startTrans(2000f, 1000f, false), 0f, "wide start LTR left")
+    eq(PdfLogic.startTrans(2000f, 1000f, true), -1000f, "wide start RTL right")
+    eq(PdfLogic.topTrans(400f, 1000f), 300f, "short page centered vertically")
+    eq(PdfLogic.topTrans(2000f, 1000f), 0f, "tall page top anchored")
+    // Zoom bounds + double tap
+    eq(PdfLogic.clampUserScale(0.5f), 1f, "pdf zoom min")
+    eq(PdfLogic.clampUserScale(99f), PdfLogic.MAX_USER_SCALE, "pdf zoom max")
+    eq(PdfLogic.doubleTapTarget(1f), PdfLogic.DOUBLE_TAP_SCALE, "double tap in")
+    eq(PdfLogic.doubleTapTarget(2.5f), 1f, "double tap out")
+    // Swipe decision + RTL mirror
+    eq(PdfLogic.swipePage(-200f, 0f, 100f, false), 1, "swipe left next LTR")
+    eq(PdfLogic.swipePage(200f, 0f, 100f, false), -1, "swipe right prev LTR")
+    eq(PdfLogic.swipePage(200f, 0f, 100f, true), 1, "swipe right next RTL")
+    eq(PdfLogic.swipePage(-200f, 0f, 100f, true), -1, "swipe left prev RTL")
+    eq(PdfLogic.swipePage(-30f, 0f, 100f, false), 0, "small drag stays")
+    eq(PdfLogic.swipePage(-50f, -1500f, 100f, false), 1, "fling next")
+    // Tile region: zoomed portrait, bounded + inside page
+    val tile = PdfLogic.tileRegion(612, 792, 1600, 2071, 1080, 1900,
+        1080f / 1600f * 3f, -500f, -800f)
+    check(tile != null, "tile region exists zoomed")
+    if (tile != null) {
+        val (rect, scale) = tile
+        check(rect.left >= 0 && rect.top >= 0 && rect.right <= 612 &&
+            rect.bottom <= 792, "tile rect inside page")
+        val (tw, th) = PdfLogic.tileBitmapSize(rect, scale)
+        check(tw.toLong() * th <= PdfLogic.TILE_MAX_PIXELS + tw,
+            "tile pixels capped")
+        check(tw <= PdfLogic.TILE_MAX_DIM && th <= PdfLogic.TILE_MAX_DIM,
+            "tile dim capped")
+        check(scale > 1600f / 612f, "tile sharper than base bitmap")
+    }
+    // Hostile geometry tile caps
+    val tileBig = PdfLogic.tileRegion(100000, 100000, 2048, 2048, 1080, 1900,
+        3f, -5000f, -5000f)
+    check(tileBig == null || run {
+        val (r, sc) = tileBig
+        val (tw, th) = PdfLogic.tileBitmapSize(r, sc)
+        tw.toLong() * th <= PdfLogic.TILE_MAX_PIXELS + tw
+    }, "tile hostile geometry capped")
+    check(PdfLogic.tileRegion(0, 0, 0, 0, 0, 0, 0f, 0f, 0f) == null,
+        "tile degenerate null")
+    check(!PdfLogic.tileWorthIt(1f) && PdfLogic.tileWorthIt(2f),
+        "tile only when zoomed")
+    // Wiring greps
+    val pdf190 = java.io.File(
+        "src/com/sudopydev/glassreader/PdfView.kt").readText()
+    check(!pdf190.contains("var invert = pal.dark"),
+        "pdf invert not dark default")
+    check(pdf190.contains("PdfLogic.indicator") &&
+        pdf190.contains("LAYOUT_DIRECTION_LTR"),
+        "pdf indicator isolated LTR")
+    check(pdf190.contains("onSizeChanged") &&
+        pdf190.contains("positionInitial"),
+        "pdf recenter on size change")
+    check(pdf190.contains("RENDER_MODE_FOR_DISPLAY") &&
+        pdf190.contains("tileRegion"),
+        "pdf sharp tile render")
+    check(pdf190.contains("loadingPill") && pdf190.contains("widePageHint"),
+        "pdf loading + wide hint")
+    val main190 = java.io.File(
+        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    check(main190.contains("Alpha safeguard"),
+        "top bar alpha safeguard wired")
+
+
+    // ---- v1.10.0 crash guard discoverable (user: don't see it) ----
+    eq(CrashReport.reportCount(""), 0, "crash count empty")
+    eq(CrashReport.reportCount("  "), 0, "crash count blank")
+    eq(CrashReport.reportCount(report), 1, "crash count one")
+    eq(CrashReport.reportCount(
+        CrashReport.appendToLog(report, report)), 2, "crash count two")
+    eq(CrashReport.reportCount(log),
+        log.split("\n\n---\n\n").count { it.isNotBlank() },
+        "crash count bounded log")
+    val sample191 = CrashReport.sampleReport("1.10.0",
+        "Android 15 (API 35)", "Google Pixel 9")
+    check(sample191.startsWith("SAMPLE"), "sample labelled sample")
+    check(sample191.contains("not a real crash"), "sample not a crash")
+    check(sample191.contains("Device: Google Pixel 9") &&
+        sample191.contains("App version: 1.10.0"),
+        "sample real device/version")
+    check(!sample191.contains("content://") &&
+        !sample191.contains(".pdf"), "sample no file data")
+    eq(CrashReport.parse(sample191).device, "Google Pixel 9",
+        "sample parseable for copy/issue")
+    check(CrashReport.issueUrl(CrashReport.parse(sample191))
+        .contains("template=crash_report.yml"), "sample issue url")
+    check(Strings.parityOk(), "HE/EN parity crash strings")
+    val wasHe191 = Strings.hebrew
+    Strings.hebrew = false
+    eq(Strings["noCrashes"], "No crashes recorded", "status EN exact")
+    eq(Strings["crashGuardOn"], "Crash guard is on", "guard on EN")
+    check(Strings["crashCountMany"].format(3) == "3 crashes recorded",
+        "count status EN")
+    Strings.hebrew = true
+    check(Strings["crashGuardOn"].isNotBlank() &&
+        Strings["previewSample"].isNotBlank() &&
+        Strings["copySample"].isNotBlank(), "crash strings HE present")
+    check(Strings["crashCountMany"].format(3).contains("3"),
+        "count status HE")
+    Strings.hebrew = wasHe191
+    val home191 = java.io.File(
+        "src/com/sudopydev/glassreader/Home.kt").readText()
+    check(home191.contains("fun crashRow()") &&
+        home191.contains("\"shield\"") &&
+        home191.contains("reportCount(crashLog())"),
+        "settings crash row shield+status always")
+    check(home191.indexOf("crashRow()") <
+        home191.indexOf("sectionLabel(Strings[\"editor\"])"),
+        "crash row near top, above editor section")
+    check(home191.contains("backToSettings = true"),
+        "crash page back returns to settings")
+    val main191 = java.io.File(
+        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    check(main191.contains("crashGuardOn") &&
+        main191.contains("crashEmptyBody") &&
+        main191.contains("crashContains") &&
+        main191.contains("crashNever"),
+        "crash empty state explains guard+contents")
+    check(main191.contains("previewSample") &&
+        main191.contains("copySample") &&
+        main191.contains("sampleReport(appVersionName()"),
+        "sample preview/copy/issue wired")
+    val glass191 = java.io.File(
+        "src/com/sudopydev/glassreader/Glass.kt").readText()
+    check(glass191.contains("\"shield\" to \"M12 1L3 5v6"),
+        "shield icon material path")
+
+
+    // ---- v1.10.0 unclean shutdown + PDF native serialization ----
+    val crumb110 = CrashReport.Breadcrumb("1.10.0", "pdf", "pdf render",
+        "page 1 of 5 pt 1190x842 bmp 1600x1132")
+    val crumbText = CrashReport.formatBreadcrumb(crumb110)
+    eq(CrashReport.parseBreadcrumb(crumbText), crumb110,
+        "breadcrumb round-trip")
+    eq(CrashReport.parseBreadcrumb(""), null, "breadcrumb empty null")
+    eq(CrashReport.parseBreadcrumb("garbage"), null,
+        "breadcrumb garbage null")
+    check(CrashReport.shouldReportUnclean(crumb110, false, "1.10.0"),
+        "unclean dirty marker reports")
+    check(!CrashReport.shouldReportUnclean(crumb110, true, "1.10.0"),
+        "unclean suppressed when java report pending")
+    check(!CrashReport.shouldReportUnclean(crumb110, false, "1.11.0"),
+        "unclean suppressed after upgrade")
+    check(!CrashReport.shouldReportUnclean(
+        crumb110.copy(screen = "crash"), false, "1.10.0"),
+        "unclean no loop on crash screen")
+    check(!CrashReport.shouldReportUnclean(null, false, "1.10.0"),
+        "unclean clean exit no report")
+    val hostileCrumb = CrashReport.Breadcrumb("1.10.0", "pdf",
+        "pdf render", "page 1 of 5 content://x/secret.pdf")
+    val unclean110 = CrashReport.uncleanReport("1.10.0",
+        "Android 15 (API 35)", "Google Pixel 9", hostileCrumb)
+    check(unclean110.contains("Closed unexpectedly"),
+        "unclean report title")
+    check(unclean110.contains("Device: Google Pixel 9") &&
+        unclean110.contains("Screen: pdf") &&
+        unclean110.contains("Action: pdf render"),
+        "unclean report model/screen/action")
+    check(!unclean110.contains("content://") &&
+        !unclean110.contains("secret"),
+        "unclean breadcrumb sanitized, no URI/name")
+    check(CrashReport.issueUrl(CrashReport.parse(unclean110))
+        .contains("template=crash_report.yml"), "unclean issue url")
+    check(PdfRenderPolicy.MAX_PIXELS <= 3_000_000L &&
+        PdfLogic.TILE_MAX_PIXELS <= 2_000_000L &&
+        LoadPolicy.PDF_CACHE_BYTES <= 24 * 1024 * 1024,
+        "pdf memory caps tightened")
+    val main110 = java.io.File(
+        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    check(main110.contains("newSingleThreadExecutor") &&
+        main110.contains("running.marker") &&
+        main110.contains("fd.sync()"),
+        "pdf single thread + sync marker")
+    check(main110.contains("override fun onStop()") &&
+        main110.contains("clearRunningMarker()") &&
+        main110.contains("shouldReportUnclean"),
+        "marker cleared clean background, checked launch")
+    check(main110.contains("closedTitle") &&
+        main110.contains("recordUnclean"),
+        "closed unexpectedly screen wired")
+    val pdf110 = java.io.File(
+        "src/com/sudopydev/glassreader/PdfView.kt").readText()
+    check(!pdf110.contains("io.execute"),
+        "pdf no shared-pool renderer access")
+    check(pdf110.split("pdfExecutor.execute").size - 1 >= 4,
+        "pdf ctor/render/tile/close serialized")
+    check(!pdf110.contains("renderPage(wanted + 1"),
+        "pdf neighbour prefetch removed")
+    check(pdf110.contains("breadcrumb(\"pdf\", \"pdf render\"") &&
+        pdf110.contains("breadcrumb(\"pdf\", \"open pdf\"") &&
+        pdf110.contains("breadcrumb(\"pdf\", \"pdf tile render\""),
+        "breadcrumbs before native pdf ops")
+    check(!pdf110.contains("val pageCount = pdf.pageCount"),
+        "pageCount read on pdf thread only")
+    check(Strings.parityOk(), "HE/EN parity closed strings")
 
     println("checks=$checks failures=$failures")
 
