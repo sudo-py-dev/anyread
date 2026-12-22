@@ -25,9 +25,17 @@ You need JDK 17, Android SDK platform 35 + build-tools 35.0.0, and
 ```
 
 Signing uses your own keystore outside the repo — never commit a keystore
-or password. Run the JVM tests (pure-logic sources + `tests/TestMain.kt`,
-compiled with `kotlinc -include-runtime`, run from the source directory)
-before submitting; add tests for new detection/parsing/save-policy logic.
+or password. Run the JVM tests before submitting; add tests for new
+detection/parsing/save-policy logic. From the source directory:
+
+```sh
+S=src/com/sudopydev/glassreader
+kotlinc -include-runtime -d /tmp/clearread-tests.jar \
+  $S/Detect.kt $S/Guard.kt $S/HtmlSafe.kt $S/Markdown.kt $S/Office.kt \
+  $S/Strings.kt $S/Tokens.kt $S/Chunked.kt $S/Reliability.kt \
+  $S/Crash.kt $S/PdfLogic.kt tests/TestMain.kt
+java -jar /tmp/clearread-tests.jar
+```
 
 ## Ground rules
 

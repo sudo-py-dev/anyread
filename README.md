@@ -132,9 +132,17 @@ password (see `.gitignore`).
 
 JVM tests cover detection, charset handling, office/RTF/legacy parsing,
 Markdown, HTML sanitizing, chunking, and save/reliability logic, plus grep
-guards that keep raw colors/sizes out of the UI code. Compile the pure-logic
-sources together with `tests/TestMain.kt` (`kotlinc -include-runtime`) and
-run the resulting jar from the source directory.
+guards that keep raw colors/sizes out of the UI code. From the source
+directory:
+
+```sh
+S=src/com/sudopydev/glassreader
+kotlinc -include-runtime -d /tmp/clearread-tests.jar \
+  $S/Detect.kt $S/Guard.kt $S/HtmlSafe.kt $S/Markdown.kt $S/Office.kt \
+  $S/Strings.kt $S/Tokens.kt $S/Chunked.kt $S/Reliability.kt \
+  $S/Crash.kt $S/PdfLogic.kt tests/TestMain.kt
+java -jar /tmp/clearread-tests.jar
+```
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is organized and
 [docs/decisions/](docs/decisions/) for the reasoning behind the major
