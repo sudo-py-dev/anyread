@@ -27,7 +27,6 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 
 /**
  * PDF viewer (v1.9.0 overhaul from user screenshot: wide landscape
@@ -494,7 +493,6 @@ private fun MainActivity.buildPdfScreen(
                 if (closed.get() || wanted != pageIndex) return@post
                 if (rendered != null && !rendered.bmp.isRecycled) {
                     setDisplayed(rendered, wanted)
-                    refreshBackdrop?.invoke()
                 } else if (displayed.get() == null && !renderFailedShown) {
                     renderFailedShown = true
                     loadingPill.visibility = View.GONE

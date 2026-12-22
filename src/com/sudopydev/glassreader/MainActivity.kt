@@ -3,7 +3,6 @@ package com.sudopydev.glassreader
 import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -48,7 +47,6 @@ class MainActivity : Activity() {
     var bottomBar: GlassBar? = null
     var currentScreen = "home"
     var onBackAction: (() -> Boolean)? = null
-    var refreshBackdrop: (() -> Unit)? = null
     var openGeneration = 0
     var activePending: PendingTextLoad? = null
     /** Bumped on every setScreen: async completions and menu/dialog
@@ -276,7 +274,6 @@ class MainActivity : Activity() {
         // would point at stale coordinates, so close them.
         activeOverlayDismiss?.invoke()
         root.requestApplyInsets()
-        refreshBackdrop?.invoke()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -663,9 +660,6 @@ class MainActivity : Activity() {
     fun matchParent() = FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
 
-    fun wrapContent(gravity: Int = Gravity.CENTER) = FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, gravity)
-
     // ---------- standard motion (Tokens.Motion) ----------
     // Subpages/menus/dialogs open sliding up (fade + subtle scale) and
     // close sliding down; screens slide/fade forward, back reverses.
@@ -742,8 +736,6 @@ class MainActivity : Activity() {
             lp.setMargins(dp(Tokens.Space.page), 0, dp(Tokens.Space.page), navBarHeight() + dp(Sizing.PILL_BOTTOM_MARGIN_DP.toFloat()))
             contentHost.addView(it, lp)
         }
-        refreshBackdrop = { bottom?.refreshBackdrop(view) }
-        view.post { refreshBackdrop?.invoke() }
 
         if (!animate) return
         val incoming = listOfNotNull(view, top, bottom)
@@ -833,8 +825,6 @@ class MainActivity : Activity() {
         if (Strings.hebrew) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
     fun uiTextDirection(): Int =
         if (Strings.hebrew) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
-    /** Pin a container to the app UI direction (not the system one). */
-    fun <T : View> T.uiDir(): T = apply { layoutDirection = uiLayoutDirection() }
 
     // UI text follows the UI language (v1.5.2): without a forced
     // textDirection, Gravity.START resolves by each label's own
@@ -934,34 +924,6 @@ class MainActivity : Activity() {
         holder.pressSpring()
         holder.setOnClickListener { onClick() }
         return holder
-    }
-
-    // Labeled buttons (M3 hierarchy in the grey reference look):
-    // primary = filled (one per screen), grey = tonal secondary,
-    // plain = text button for low-emphasis escape (dialog cancel).
-    // Labels, not icons, because these actions are primary/ambiguous.
-    fun glassPill(label: String, icon: String? = null, primary: Boolean = false,
-                  grey: Boolean = false, onClick: () -> Unit): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            if (primary || grey) { setPadding(dp(Tokens.Size.pillPadH), dp(Tokens.Space.xxl), dp(Tokens.Size.pillPadH), dp(Tokens.Space.xxl)); minimumHeight = dp(Sizing.PILL_HEIGHT_DP.toFloat()) }
-            else setPadding(dp(Tokens.Space.xxxl), dp(Tokens.Space.xl), dp(Tokens.Space.xxxl), dp(Tokens.Space.xl))
-        }
-        if (primary || grey) {
-            row.background = GradientDrawable().apply {
-                cornerRadius = dpF(Tokens.Radius.pill)
-                setColor(if (primary) pal.accent else pal.surface)
-            }
-            row.pressSpring() // flat token fill, no glass gradient
-            row.addView(tv(label, Tokens.Type.label, if (primary) pal.onAccent else pal.text, bold = true))
-        } else {
-            row.addView(tv(label, Tokens.Type.bodyPlus, pal.text2, bold = true))
-        }
-        row.minimumHeight = dp(Tokens.Size.touchMin.toFloat())
-        row.setOnClickListener { onClick() }
-        row.m3Button(label)
-        row.tooltipText = null // visible label needs no tooltip
-        return row
     }
 
     // Reference top row: circle left, centered title, circle right. No bar,
@@ -1217,7 +1179,6 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         sv.addView(wrap, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        sv.setOnScrollChangeListener { _, _, _, _, _ -> refreshBackdrop?.invoke() }
         return sv
     }
 

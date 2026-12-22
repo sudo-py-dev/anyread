@@ -103,16 +103,6 @@ to do it.
 - Recents and settings live in app-private storage. A document leaves the
   device only through the system share sheet, when you tap Share.
 
-## Screenshots
-
-<!-- TODO: replace placeholders with real device screenshots before release. -->
-
-| Home | Editor | PDF | Office |
-|---|---|---|---|
-
-| Markdown preview | HTML view | Settings | Hebrew RTL |
-|---|---|---|---|
-
 ## Building
 
 No Gradle, no AndroidX. You need:

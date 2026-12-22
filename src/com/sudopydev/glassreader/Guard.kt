@@ -224,8 +224,6 @@ object PlaceholderGuard {
         "טוען קובץ…", "טוען קובץ...")
     fun isPlaceholder(text: CharSequence): Boolean =
         text.toString().trim() in variants
-    fun isUntitled(name: String): Boolean =
-        name == "Untitled.txt" || name == "ללא־שם.txt"
 
     /**
      * Sole-content percent chip: "0%".."100%" as the progress/zoom
