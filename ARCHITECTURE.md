@@ -28,7 +28,7 @@ All sources live in `src/com/sudopydev/glassreader/`:
 | `Settings.kt`, `SettingsPickers.kt`, `SupportPages.kt` | Settings, its choice pages, and the in-app support pages. |
 | `Editor.kt` | The editor screen: layout, menu, leaving, snapshot. Connects the parts below. |
 | `EditorDocument.kt` | What is open, without views: decoding, encoding, dirty state, what may be saved over. |
-| `EditorArea.kt` | Text view, line-number gutter, wrap, content direction. |
+| `EditorArea.kt`, `TextMarker.kt` | Text view, line-number gutter, wrap, content direction; the cursor and selection markers. |
 | `EditorHistory.kt`, `EditorStream.kt` | Change tracking and undo/redo; appending the parts of a big file. |
 | `EditorSave.kt`, `EditorFind.kt`, `EditorPreview.kt`, `EditorTint.kt` | Guarded saving, find, plain/preview switching, syntax tint. |
 | `Segmented.kt` | The switch used for Plain/Preview and for the sheets of a workbook. |

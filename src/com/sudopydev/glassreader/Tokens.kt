@@ -104,6 +104,8 @@ object Tokens {
     object Size {
         const val touchMin = 48
         const val topCircle = 48
+        const val markerWidth = 14f // pointed tag under the text cursor
+        const val markerHeight = 20f
         const val pillHeight = 56
         const val menuRow = 60 // generous menu rows, no dividers
         const val pillItem = 48 // M3 minimum target
