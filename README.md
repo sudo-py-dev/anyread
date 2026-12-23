@@ -124,6 +124,8 @@ with `d8`, then zipaligns and signs with `apksigner`. Signing uses your own
 keystore, kept **outside** the repository — never commit a keystore or its
 password (see `.gitignore`).
 
+Publishing a version is described in [docs/releases](docs/releases/README.md).
+
 JVM tests cover detection, charset handling, office/RTF/legacy parsing,
 Markdown, HTML sanitizing, chunking, and save/reliability logic, plus grep
 guards that keep raw colors/sizes out of the UI code. They need only a JDK

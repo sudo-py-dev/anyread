@@ -1,0 +1,93 @@
+name: Release
+
+# Runs only when someone with write access presses "Run workflow".
+# Setup and use: docs/releases/README.md
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish. Must match VERSION_NAME in build.sh.
+        required: true
+        type: string
+      draft:
+        description: Keep it as a private draft to look over first
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # to create the release
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Check that this can be released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' && secrets.SIGNING_PASSWORD != '' }}
+        run: |
+          stop() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = "refs/heads/main" ] || stop "Releases are made from main only."
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "Write the version like 0.0.1."
+          grep -qxF "VERSION_NAME=\"$VERSION\"" build.sh || stop "build.sh holds a different version."
+          [ -s "docs/releases/$VERSION.md" ] || stop "docs/releases/$VERSION.md is missing."
+          # Without this, build.sh would make a new key and sign with it.
+          [ "$HAS_KEY" = "true" ] || stop "Save the signing secrets first, see docs/releases/README.md."
+          tags="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[].ref')"
+          ! grep -qxF "refs/tags/v$VERSION" <<< "$tags" || stop "v$VERSION is already released."
+
+      - uses: ./.github/actions/android-tools
+
+      - name: JVM tests
+        run: ./test.sh
+
+      - name: Build and sign the APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          export KEY_DIR="$RUNNER_TEMP/signing"
+          trap 'rm -rf "$KEY_DIR"' EXIT
+          (umask 077; mkdir "$KEY_DIR"
+            base64 --decode <<< "$KEYSTORE_BASE64" > "$KEY_DIR/clearread.keystore"
+            printf '%s\n' "$KEYSTORE_PASSWORD" > "$KEY_DIR/keystore-password.txt")
+          unset KEYSTORE_BASE64 KEYSTORE_PASSWORD
+          ./build.sh
+
+      - name: Check the APK
+        run: |
+          apk="out/ClearRead-v$VERSION.apk"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          permissions="$("$tools/aapt2" dump permissions "$apk")"
+          if grep -q "uses-permission" <<< "$permissions"; then
+            echo "::error::The APK asks for a permission."; exit 1
+          fi
+          certificate="$("$tools/apksigner" verify --print-certs "$apk" | grep "SHA-256")"
+          {
+            echo "### ClearRead $VERSION"
+            echo "Signed with (must be the same for every release):"
+            echo '```'; echo "$certificate"; sha256sum "$apk"; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          gh release create "v$VERSION" "out/ClearRead-v$VERSION.apk" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "ClearRead $VERSION" --notes-file "docs/releases/$VERSION.md" \
+            --draft="$DRAFT"
