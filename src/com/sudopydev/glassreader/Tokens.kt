@@ -135,7 +135,6 @@ object Tokens {
     }
 
     object Elevation {
-        const val segmented = 6f
         const val menu = 12f
         const val dialog = 16f
     }
