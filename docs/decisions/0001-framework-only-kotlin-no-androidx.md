@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-ClearRead is a document reader/editor. The conventional Android stack —
+AnyRead is a document reader/editor. The conventional Android stack —
 Gradle, AndroidX, Compose or Views libraries, a PDF library, an office
 library — would bring a large dependency tree, version churn, and an APK
 many times the size of the app's own code. The app needs: view building,

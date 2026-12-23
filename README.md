@@ -1,15 +1,14 @@
-# ClearRead
+# AnyRead
 
 **Open almost any document on Android — offline, with zero permissions.**
 
-ClearRead (formerly Glass Reader) is a native Android file reader and text
+AnyRead is a native Android file reader and text
 editor written in Kotlin against the Android framework only — no AndroidX,
 no third-party dependencies, no Gradle. It opens text, code, Markdown, HTML,
 PDF, and office documents, detects what a file really is even when it is
 misnamed, and never touches the network.
 
-- Package: `com.sudopydev.glassreader` (kept from the Glass Reader era so
-  installs upgrade in place)
+- Package: `com.sudopydev.anyread` (new package; installs beside the old app, data not carried)
 - Min SDK 26, target SDK 35
 - Fully offline · **zero permissions** (not even `INTERNET`)
 - English and Hebrew, full RTL
@@ -17,7 +16,7 @@ misnamed, and never touches the network.
 ## Why
 
 Most document viewers want an account, a cloud upload, a pile of permissions,
-or a 100 MB install. ClearRead is the opposite: a small, quiet app that opens
+or a 100 MB install. AnyRead is the opposite: a small, quiet app that opens
 the file you tapped, shows it cleanly, lets you edit the formats that are safe
 to edit, and gets out of the way. Files stay on your device; the only way a
 document leaves is when you tap Share yourself.
@@ -66,7 +65,7 @@ document leaves is when you tap Share yourself.
 ### Design
 
 - Clean, quiet, reference-matched UI: flat black/grey (or white) surfaces,
-  one filled primary action per screen, floating glass control pills with
+  one filled primary action per screen, floating surface control pills with
   backdrop blur on API 31+ (translucent fallback below), specular rim,
   press flex/spring.
 - Every color, spacing, radius, type size, and motion value comes from a
@@ -93,7 +92,7 @@ document leaves is when you tap Share yourself.
 | Password-protected PDF | Opened with its password on Android 15, or 12 to 14 with system updates |
 
 Editing is deliberately limited to plain-text formats. Office and PDF
-round-tripping done badly destroys documents, so ClearRead does not pretend
+round-tripping done badly destroys documents, so AnyRead does not pretend
 to do it.
 
 ## Privacy
@@ -143,7 +142,7 @@ choices.
 
 ## Status and honest limits
 
-ClearRead is under active development and **not yet a polished public
+AnyRead is under active development and **not yet a polished public
 release**. In particular:
 
 - It has **not been systematically tested on physical devices or an
@@ -158,7 +157,7 @@ release**. In particular:
 - Office rendering is a readable approximation (structure, emphasis,
   tables), not pixel-faithful layout. Embedded media is not rendered.
 - Saving through SAF cannot atomically replace a file the way a
-  temp-file-and-rename can on a normal filesystem. ClearRead writes in
+  temp-file-and-rename can on a normal filesystem. AnyRead writes in
   chunks, flushes, reads the result back, and keeps your edits marked
   dirty on any failure — but a crash mid-write can still leave a truncated
   file. Keep backups of documents you cannot lose.
@@ -188,7 +187,7 @@ MIT — see [LICENSE](LICENSE).
 
 ## Crash reports
 
-If ClearRead crashes, the next launch shows a clean report screen
+If AnyRead crashes, the next launch shows a clean report screen
 instead of reopening whatever crashed. The report is minimal: app
 version, Android version, device model, screen/action, exception
 class and top stack frames — never file content, file names, URIs,

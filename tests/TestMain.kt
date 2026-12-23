@@ -1,4 +1,4 @@
-package com.sudopydev.glassreader
+package com.sudopydev.anyread
 
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
@@ -346,10 +346,10 @@ fun main() {
     check(editorSrc.contains("baseline - edit.scrollY") ||
         editorSrc.contains("getLineBounds(visual, rect) - edit.scrollY"),
         "gutter baseline scroll-corrected")
-    val glassSrc = java.io.File("src/com/sudopydev/glassreader/Tokens.kt").readText()
+    val surfaceSrc = java.io.File("src/com/sudopydev/anyread/Tokens.kt").readText()
     for (hex in listOf("0xFF1E1E1E", "0xFF2C2C2E", "0xFF343436", "0xFF4B4B4D",
         "0xFF98989C", "0xFF66656A", "0xFF5C5C5E", "0xFF9A999E", "0xFFA09FA4"))
-        check(glassSrc.contains(hex), "sampled grey in palette: " + hex)
+        check(surfaceSrc.contains(hex), "sampled grey in palette: " + hex)
     val homeSrc = moduleSource("Home")
     check(homeSrc.contains("kindIcon"), "home file-type icons")
     check(!homeSrc.contains("else -> \"grid\""), "txt icon is not grid")
@@ -402,15 +402,15 @@ fun main() {
     check(mainSrc.contains("\"language\" -> showLanguage()"), "rebuild stays on language")
     check(mainSrc.contains("darkStyle") && mainSrc.contains("langMode"),
         "dark style + language persisted prefs")
-    check(glassSrc.contains("blackBg") && glassSrc.contains("0xFF000000"),
+    check(surfaceSrc.contains("blackBg") && surfaceSrc.contains("0xFF000000"),
         "palette true-black variant")
-    val stringsSrc = java.io.File("src/com/sudopydev/glassreader/Strings.kt").readText()
+    val stringsSrc = java.io.File("src/com/sudopydev/anyread/Strings.kt").readText()
     check(stringsSrc.contains("Version 0.0.1") && stringsSrc.contains("גרסה 0.0.1"),
         "version string 0.0.1 both languages")
     check(stringsSrc.contains("\"appearance\" to \"מראה\""), "appearance hebrew string")
 
 // v1.4.1 tokens: single source, no magic values elsewhere.
-    val srcDir = java.io.File("src/com/sudopydev/glassreader")
+    val srcDir = java.io.File("src/com/sudopydev/anyread")
     val allSrc = srcDir.listFiles()!!.filter { it.name.endsWith(".kt") }
     val hexRe = Regex("0x[0-9A-Fa-f]{6,}")
     val dpRe = Regex("\\bdpF?\\(\\s*[0-9]")
@@ -580,11 +580,11 @@ fun main() {
     check(office150.contains("searchModeBar(findInput, findCount"), "E2 office search one line")
     check(home150.contains("searchPillRow(input)"), "E2 recents search clean")
     check(home150.contains("\"plus\""), "E5 one + action button")
-    check(!home150.contains("glassPill(Strings[\"open\"]"), "E5 two home pills removed")
+    check(!home150.contains("surfacePill(Strings[\"open\"]"), "E5 two home pills removed")
     check(main150.contains("Tokens.Radius.menu"), "E6 large rounded menu card")
-    val glass150 = java.io.File("src/com/sudopydev/glassreader/Glass.kt").readText()
-    check(glass150.contains("Path.FillType.WINDING"), "E4 icon fill winding (no fragments)")
-    check(!glass150.contains("fillType = Path.FillType.EVEN_ODD"), "E4 no even-odd fill")
+    val surface150 = java.io.File("src/com/sudopydev/anyread/Surface.kt").readText()
+    check(surface150.contains("Path.FillType.WINDING"), "E4 icon fill winding (no fragments)")
+    check(!surface150.contains("fillType = Path.FillType.EVEN_ODD"), "E4 no even-odd fill")
 
 
     // ---- v1.5.1: + at side, full RTL/LTR text ----
@@ -628,16 +628,16 @@ fun main() {
 
     check(main150.contains("fun dialogButton"), "dialog two-button row component")
     check(main150.contains("buttonRow.addView("), "dialog buttons in a row, equal weight")
-    check(!main150.contains("glassPill(secondaryLabel)"),
+    check(!main150.contains("surfacePill(secondaryLabel)"),
         "no stacked centered pill+text dialog")
     check(home150.contains("clearRecentsBody"), "clear recents has description")
 
     check(Strings.parityOk(), "HE/EN string key parity")
     check(editor150.contains("TEXT_ALIGNMENT_GRAVITY"),
         "editor per-paragraph alignment")
-    val preview151 = java.io.File("src/com/sudopydev/glassreader/Preview.kt").readText()
+    val preview151 = java.io.File("src/com/sudopydev/anyread/Preview.kt").readText()
     check(preview151.contains("\\u2066"), "code/link LTR isolate in MD preview")
-    val html151 = java.io.File("src/com/sudopydev/glassreader/HtmlSafe.kt").readText()
+    val html151 = java.io.File("src/com/sudopydev/anyread/HtmlSafe.kt").readText()
     check(html151.contains("unicode-bidi:plaintext"),
         "HTML per-block first-strong direction")
     check(office150.contains("IME_ACTION_SEARCH"), "office search Enter = next")
@@ -672,11 +672,11 @@ fun main() {
     check(editor150.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
         "editor no autofill insertion")
     check(main150.contains("fun MainActivity.circleBg()"), "one circle token helper")
-    val glass152 = java.io.File("src/com/sudopydev/glassreader/Glass.kt").readText()
-    check(glass152.contains("setColor(pal.surface)") &&
-        glass152.contains("pal.searchStroke"),
+    val surface152 = java.io.File("src/com/sudopydev/anyread/Surface.kt").readText()
+    check(surface152.contains("setColor(pal.surface)") &&
+        surface152.contains("pal.searchStroke"),
         "pill flat sampled token fill+stroke, no gradient variant")
-    check(!main150.contains("liquidTouch"), "no glass gradient on buttons")
+    check(!main150.contains("liquidTouch"), "no surface gradient on buttons")
     // ---- v1.5.3: placeholder leak, real sequence simulation ----
     // New file flow: bytes empty -> sanitize -> editor empty, dirty
     // false, undo empty. Then external one-shot insertion of the
@@ -735,13 +735,13 @@ fun main() {
         "scroll viewport clips between bars, text never behind buttons")
     check(main153.contains("Title lives BETWEEN"),
         "title padded between top circles")
-    val preview153 = java.io.File("src/com/sudopydev/glassreader/Preview.kt").readText()
+    val preview153 = java.io.File("src/com/sudopydev/anyread/Preview.kt").readText()
     check(!preview153.contains("topInset() + act.dp(Tokens.Size.findOffset)"),
         "MD preview no double top offset")
 
-    val glass153 = java.io.File("src/com/sudopydev/glassreader/Glass.kt").readText()
-    check(glass153.contains("Path.FillType.EVEN_ODD") &&
-        glass153.contains("name == \"settings\""),
+    val surface153 = java.io.File("src/com/sudopydev/anyread/Surface.kt").readText()
+    check(surface153.contains("Path.FillType.EVEN_ODD") &&
+        surface153.contains("name == \"settings\""),
         "gear even-odd center hole, winding elsewhere")
 
     // ---- v1.6.0: reliability pass ----
@@ -927,7 +927,7 @@ fun main() {
     val editor160 = moduleSource("Editor")
     val pdf160 = moduleSource("PdfView")
     val officeView160 = moduleSource("OfficeView")
-    val glass160 = java.io.File("src/com/sudopydev/glassreader/Glass.kt").readText()
+    val surface160 = java.io.File("src/com/sudopydev/anyread/Surface.kt").readText()
     val manifest160 = java.io.File("AndroidManifest.xml").readText()
     check(main160.contains("onSaveInstanceState") &&
         main160.contains("restoreState(restored)"), "instance state restore, no intent replay")
@@ -985,47 +985,50 @@ fun main() {
     check(officeView160.contains("searchDebounce"), "office search debounce")
     check(officeView160.contains("renderGeneration++"),
         "office batch cancel on leave")
-    check(!glass160.contains("GlassDrawable") && !glass160.contains("liquidTouch") &&
-        !glass160.contains("blurView"), "dead glass/blur code removed")
-    check(glass160.contains("ConcurrentHashMap"), "icons cache concurrent")
+    check(!surface160.contains("SurfaceDrawable") && !surface160.contains("liquidTouch") &&
+        !surface160.contains("blurView"), "dead surface/blur code removed")
+    check(surface160.contains("ConcurrentHashMap"), "icons cache concurrent")
     check(manifest160.contains("android.intent.action.EDIT"), "EDIT intent filter")
     check(manifest160.contains("application/octet-stream"), "VIEW octet-stream")
     check(manifest160.contains(".DOCX") && manifest160.contains(".HTML") &&
         manifest160.contains(".RTF") && manifest160.contains(".CSV"),
         "uppercase extension variants")
-    check(manifest160.contains("versionCode=\"21\"") &&
-        manifest160.contains("versionName=\"0.0.1\""), "v0.0.1 code21")
+    check(manifest160.contains("versionCode=\"1\"") &&
+        manifest160.contains("versionName=\"0.0.1\""), "v0.0.1 code1")
     check(Strings.parityOk(), "HE/EN parity after new strings")
     check(Strings["version"].contains("0.0.1"), "version string 0.0.1")
 
-    // ---- v1.7.0: ClearRead rebrand + icon + percent-chip leak ----
+    // ---- v1.7.0: AnyRead rebrand + icon + percent-chip leak ----
     val wasHebrew = Strings.hebrew
     Strings.hebrew = false
-    eq(Strings["app"], "ClearRead", "app name EN ClearRead")
+    eq(Strings["app"], "AnyRead", "app name EN AnyRead")
     eq(Strings["version"], "Version 0.0.1", "version EN 0.0.1")
     Strings.hebrew = true
-    eq(Strings["app"], "ClearRead", "app name HE ClearRead (Latin brand)")
+    eq(Strings["app"], "AnyRead", "app name HE AnyRead (Latin brand)")
     eq(Strings["version"], "גרסה 0.0.1", "version HE 0.0.1")
     Strings.hebrew = wasHebrew
     val manifest170 = java.io.File("AndroidManifest.xml").readText()
-    check(manifest170.contains("package=\"com.sudopydev.glassreader\""),
-        "package unchanged com.sudopydev.glassreader")
+    check(manifest170.contains("package=\"com.sudopydev.anyread\""),
+        "package unchanged com.sudopydev.anyread")
     check(manifest170.contains("android:label=\"@string/app_name\""),
         "launcher/chooser label from app_name")
     check(!manifest170.contains("<uses-permission"), "zero permissions manifest")
     check(java.io.File("res/values/strings.xml").readText()
-        .contains(">ClearRead<"), "app_name ClearRead")
+        .contains(">AnyRead<"), "app_name AnyRead")
     check(java.io.File("res/values-iw/strings.xml").readText()
-        .contains(">ClearRead<"), "app_name HE ClearRead")
-    val userVisible = (java.io.File("src/com/sudopydev/glassreader")
+        .contains(">AnyRead<"), "app_name HE AnyRead")
+    val userVisible = (java.io.File("src/com/sudopydev/anyread")
         .listFiles()!!.filter { it.name.endsWith(".kt") } +
         java.io.File("res").walkTopDown().filter { it.isFile && it.extension == "xml" })
         .joinToString("\n") { it.readText() }
-    check(!userVisible.contains("Glass Reader"),
-        "no Glass Reader remnant in src/res")
-    check(java.io.File("build.sh").readText().contains("APP_NAME=\"ClearRead\"") &&
+    val oldNames = listOf("cle" + "arread", "gla" + "ssreader",
+        "gla" + "ss-reader", "cle" + "ar read", "gla" + "ss reader",
+        "gla" + "ss")
+    check(oldNames.none { userVisible.lowercase().contains(it) },
+        "no old-name remnant in src/res")
+    check(java.io.File("build.sh").readText().contains("APP_NAME=\"AnyRead\"") &&
         java.io.File("build.sh").readText().contains("VERSION_NAME=\"0.0.1\""),
-        "build.sh ClearRead 0.0.1")
+        "build.sh AnyRead 0.0.1")
     check(moduleSource("Home")
         .contains("Strings[\"app\"]"), "home/settings title from app string")
     // Icon: adaptive fg/bg/monochrome + legacy mipmaps all densities
@@ -1114,7 +1117,7 @@ fun main() {
         "UTF-8 vs 1255 = conversion")
     // Round-trip every encoding incl. BOM + Hebrew (windows-1252
     // cannot hold Hebrew: Latin round-trip + strict Hebrew error).
-    val hebrewText = "שלום ClearRead 123"
+    val hebrewText = "שלום AnyRead 123"
     val wantBomById = mapOf(
         "UTF-8-BOM" to listOf(0xEF, 0xBB, 0xBF),
         "UTF-16LE" to listOf(0xFF, 0xFE),
@@ -1122,7 +1125,7 @@ fun main() {
         "UTF-32LE" to listOf(0xFF, 0xFE, 0, 0),
         "UTF-32BE" to listOf(0, 0, 0xFE, 0xFF))
     for (id in EncodingChoice.ids) {
-        val sample = if (id == "windows-1252") "Café ClearRead 123" else hebrewText
+        val sample = if (id == "windows-1252") "Café AnyRead 123" else hebrewText
         val bytes = StrictEncode.encode(sample,
             EncodingChoice.charsetName(id), EncodingChoice.bom(id))
         val back = String(bytes,
@@ -1435,9 +1438,9 @@ fun main() {
         main191.contains("shareReport(report)") &&
         main191.contains("clearReports"),
         "real crash actions wired (no example report)")
-    val glass191 = java.io.File(
-        "src/com/sudopydev/glassreader/Glass.kt").readText()
-    check(glass191.contains("\"shield\" to \"M12 1L3 5v6"),
+    val surface191 = java.io.File(
+        "src/com/sudopydev/anyread/Surface.kt").readText()
+    check(surface191.contains("\"shield\" to \"M12 1L3 5v6"),
         "shield icon material path")
 
 
@@ -1496,7 +1499,7 @@ fun main() {
     check(!pdf110.contains("io.execute"),
         "pdf no shared-pool renderer access")
     val queue110 = java.io.File(
-        "src/com/sudopydev/glassreader/PdfRenderQueue.kt").readText()
+        "src/com/sudopydev/anyread/PdfRenderQueue.kt").readText()
     check(queue110.contains("if (closed || running) return") &&
         queue110.split("worker.execute").size - 1 == 2,
         "pdf one native call at a time")
@@ -1665,9 +1668,9 @@ fun main() {
     //      >4M reorder; Settings Support section ----
     // Example/sample crash report completely gone (user).
     val crash1102 = java.io.File(
-        "src/com/sudopydev/glassreader/Crash.kt").readText()
+        "src/com/sudopydev/anyread/Crash.kt").readText()
     val strings1102 = java.io.File(
-        "src/com/sudopydev/glassreader/Strings.kt").readText()
+        "src/com/sudopydev/anyread/Strings.kt").readText()
     val main1102 = moduleSource("MainActivity")
     check(!crash1102.contains("sampleReport") &&
         !strings1102.contains("previewSample") &&
@@ -1792,13 +1795,13 @@ fun main() {
     check(inc1102.isDirtyExact(bigSwapped),
         "1102 incremental >4M reorder exact-path dirty")
     // Incremental rolling equals full recompute after small edits.
-    val small1102 = DirtyTracker(); small1102.reset("hello world, hello ClearRead")
+    val small1102 = DirtyTracker(); small1102.reset("hello world, hello AnyRead")
     val rangeS = small1102.chunkRangeFor(6, 5)
     small1102.edit("world", "there", before = "o ", after = ", ",
-        window = "hello there, hello ClearRead".substring(
+        window = "hello there, hello AnyRead".substring(
             rangeS.first, rangeS.second), windowStart = rangeS.first)
     check(small1102.isDirty, "1102 small watcher edit dirty")
-    small1102.setCurrent("hello world, hello ClearRead")
+    small1102.setCurrent("hello world, hello AnyRead")
     check(!small1102.isDirty, "1102 small revert clean")
     check(editor1102.contains("tracker.chunkRangeFor(a, b)") &&
         editor1102.contains("window = window, windowStart = editWinStart"),
@@ -1820,10 +1823,10 @@ fun main() {
     check(home1102.contains("getIdentifier(\"ic_launcher\"") &&
         home1102.contains("appVersionName() + \" (\" + appVersionCode()"),
         "1102 footer icon + version (code)")
-    eq(SupportLinks.REPO, "https://github.com/sudo-py-dev/clearread",
+    eq(SupportLinks.REPO, "https://github.com/sudo-py-dev/anyread",
         "1102 support repo link")
     eq(SupportLinks.ISSUE_CHOOSER,
-        "https://github.com/sudo-py-dev/clearread/issues/new/choose",
+        "https://github.com/sudo-py-dev/anyread/issues/new/choose",
         "1102 feedback issue chooser link")
     check(Strings.parityOk(), "1102 HE/EN parity support strings")
     val wasHe1102 = Strings.hebrew
@@ -1842,10 +1845,10 @@ fun main() {
         Strings["changelogBody"].contains("0.0.1"),
         "1102 support strings HE present")
     Strings.hebrew = wasHe1102
-    val glass1102 = java.io.File(
-        "src/com/sudopydev/glassreader/Glass.kt").readText()
-    check(glass1102.contains("\"external\" to \"M9 5v2h6.59") &&
-        glass1102.contains("\"external\")) scaleX = -1f"),
+    val surface1102 = java.io.File(
+        "src/com/sudopydev/anyread/Surface.kt").readText()
+    check(surface1102.contains("\"external\" to \"M9 5v2h6.59") &&
+        surface1102.contains("\"external\")) scaleX = -1f"),
         "1102 external arrow icon + RTL mirror")
 
     auditOfficeTests()

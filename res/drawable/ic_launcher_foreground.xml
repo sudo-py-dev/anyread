@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ClearRead adaptive foreground: magnifier over page.
+<!-- AnyRead adaptive foreground: magnifier over page.
      White page + folded corner (#98989C) + text lines (#4B4B4D);
      magnifier white ring, #2C2C2E lens, magnified lines inside.
      All shapes inside the 66dp adaptive safe zone. -->

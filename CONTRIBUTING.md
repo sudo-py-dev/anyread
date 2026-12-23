@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for looking. ClearRead is small on purpose; contributions that keep
+Thanks for looking. AnyRead is small on purpose; contributions that keep
 it that way are the most welcome.
 
 ## Before you start

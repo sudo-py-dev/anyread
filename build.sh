@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Release build for ClearRead (framework-only Kotlin, no Gradle/AndroidX).
+# Release build for AnyRead (framework-only Kotlin, no Gradle/AndroidX).
 # Re-runnable: reuses the saved signing keystore; generates it once if absent.
 # The keystore password is never printed.
 set -euo pipefail
@@ -7,7 +7,7 @@ umask 077
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERSION_NAME="0.0.1"
-APP_NAME="ClearRead"
+APP_NAME="AnyRead"
 
 export JAVA_HOME="${JAVA_HOME:?set JAVA_HOME to a JDK 17}"
 export ANDROID_HOME="${ANDROID_HOME:?set ANDROID_HOME to an Android SDK with platform 35}"
@@ -16,10 +16,10 @@ BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
 PLATFORM_JAR="$ANDROID_HOME/platforms/android-35/android.jar"
 KOTLINC="${KOTLINC:-kotlinc}"
 KOTLIN_STDLIB="${KOTLIN_STDLIB:-$(dirname "$(command -v "$KOTLINC" 2>/dev/null || echo "$KOTLINC")")/../lib/kotlin-stdlib.jar}"
-KEY_DIR="${KEY_DIR:-$HOME/.clearread-signing}"
-KEYSTORE="${KEYSTORE:-$KEY_DIR/clearread.keystore}"
+KEY_DIR="${KEY_DIR:-$HOME/.anyread-signing}"
+KEYSTORE="${KEYSTORE:-$KEY_DIR/anyread.keystore}"
 KEY_PASS_FILE="${KEY_PASS_FILE:-$KEY_DIR/keystore-password.txt}"
-KEY_ALIAS="${KEY_ALIAS:-clearread}"
+KEY_ALIAS="${KEY_ALIAS:-anyread}"
 OUT_DIR="${OUT_DIR:-$PROJECT_DIR/out}"
 OUT_APK="$OUT_DIR/$APP_NAME-v$VERSION_NAME.apk"
 BUILD_DIR="$PROJECT_DIR/build"

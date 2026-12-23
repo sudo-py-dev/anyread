@@ -11,15 +11,15 @@ install over it: people have to uninstall first, which clears the app's
 recents and settings.
 
 To let versions install over each other, save one key and use it for
-every release from then on. Use the key of any ClearRead you have already shared. If there is none,
-`./build.sh` makes one in `~/.clearread-signing`. Keep a backup of that
+every release from then on. Use the key of any AnyRead you have already shared. If there is none,
+`./build.sh` makes one in `~/.anyread-signing`. Keep a backup of that
 folder: GitHub never shows a saved secret again.
 
 On the computer that holds the key, with the GitHub CLI signed in:
 
 ```bash
-base64 < ~/.clearread-signing/clearread.keystore | gh secret set SIGNING_KEYSTORE_BASE64
-gh secret set SIGNING_PASSWORD < ~/.clearread-signing/keystore-password.txt
+base64 < ~/.anyread-signing/anyread.keystore | gh secret set SIGNING_KEYSTORE_BASE64
+gh secret set SIGNING_PASSWORD < ~/.anyread-signing/keystore-password.txt
 ```
 
 Anyone who can change workflows in this repository could use the key, so

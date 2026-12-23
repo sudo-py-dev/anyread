@@ -1,4 +1,4 @@
-package com.sudopydev.glassreader
+package com.sudopydev.anyread
 
 /** Regressions from the 1.11.0 audit; run by main() in TestMain.kt. */
 private fun partsOf(vararg entries: Pair<String, String>): Map<String, ByteArray> =
@@ -112,11 +112,11 @@ fun auditSecurityTests() {
     check(HtmlSafe.sanitizeSvg("<svg><script>x</script><path d=\"M0 0\"/></svg>").html
         .let { it.contains("<path") && !it.contains("script>") }, "svg: drawing kept, script gone")
 
-    val own = listOf("/data/user/0/com.sudopydev.glassreader")
+    val own = listOf("/data/user/0/com.sudopydev.anyread")
     fun allowed(scheme: String?, path: String? = null) = UriPolicy.allowed(scheme, path, own)
     check(allowed("content") && allowed("CONTENT"), "uri: content allowed")
     check(allowed("file", "/data/local/tmp/a.txt"), "uri: public file allowed")
-    check(!allowed("file", own[0] + "/shared_prefs/glassreader.xml"),
+    check(!allowed("file", own[0] + "/shared_prefs/anyread.xml"),
         "uri: another app cannot open our private files through us")
     check(!allowed("file", own[0]) && !allowed("file", null) &&
         !allowed("file", "/proc/self/maps"), "uri: private root, unresolved, proc refused")
@@ -215,6 +215,6 @@ fun auditEditorTests() {
         "editor: a file with undecodable bytes is copy-only")
     check(moduleSource("MainActivity").contains("awaitingSaveAs || pendingSaveAs != null"),
         "save as: an open picker survives process death")
-    for (file in java.io.File("src/com/sudopydev/glassreader").listFiles()!!)
+    for (file in java.io.File("src/com/sudopydev/anyread").listFiles()!!)
         check(file.readLines().size <= 900, "modularity: ${file.name} stays under 900 lines")
 }

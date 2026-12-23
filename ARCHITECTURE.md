@@ -1,9 +1,9 @@
 # Architecture
 
-ClearRead is a single-module, framework-only Kotlin Android app: no
+AnyRead is a single-module, framework-only Kotlin Android app: no
 AndroidX, no third-party dependencies, no Gradle. The build is a shell
 script driving `aapt2` → `kotlinc` → `d8` → `zipalign` → `apksigner`
-directly. Min SDK 26, target SDK 35, package `com.sudopydev.glassreader`.
+directly. Min SDK 26, target SDK 35, package `com.sudopydev.anyread`.
 
 The codebase is deliberately flat: one package, small files, each with one
 job. A screen that outgrows a function becomes a class with its parts in
@@ -13,7 +13,7 @@ tests.
 
 ## Source map
 
-All sources live in `src/com/sudopydev/glassreader/`:
+All sources live in `src/com/sudopydev/anyread/`:
 
 | File | Role |
 |---|---|
@@ -21,7 +21,7 @@ All sources live in `src/com/sudopydev/glassreader/`:
 | `Navigation.kt`, `ScreenState.kt`, `Recents.kt` | Swapping screens, saving and restoring them, the recents list. |
 | `Intents.kt`, `FileOpener.kt` | Incoming and outgoing intents, and the detect-then-open pipeline. |
 | `Overlays.kt` | The one host for menus and dialogs: scrim, focus, keyboard, back, scrolling when space is short. |
-| `Components.kt`, `Glass.kt`, `GroupedList.kt`, `OptionGlyphs.kt` | Shared UI parts: bars, pills, buttons, search, grouped rows and switches, icons. |
+| `Components.kt`, `Surface.kt`, `GroupedList.kt`, `OptionGlyphs.kt` | Shared UI parts: bars, pills, buttons, search, grouped rows and switches, icons. |
 | `WindowInsets.kt`, `Keyboard.kt`, `Accessibility.kt` | System bars and cutouts, keyboard, roles and headings for screen readers. |
 | `CrashGuard.kt`, `CrashScreen.kt`, `Crash.kt` | Local crash capture, its screen, and the report format (pure). |
 | `Home.kt`, `HomeSelection.kt` | Home screen: recents, search, open/new; picking several recents to remove. |
@@ -52,7 +52,7 @@ All sources live in `src/com/sudopydev/glassreader/`:
 | `Chunked.kt` | Chunked/streaming load policy for large text files (parts, caps, coalesced appends). |
 | `Guard.kt` | Guards: binary-content detection, placeholder/autofill guard, external-change check, restore and share policy. |
 | `Reliability.kt` | Save integrity: save gate (one write in flight, queue), dirty fingerprinting, strict encoding, write verification, undo bounds. |
-| `Glass.kt` | Glass UI primitives: floating bars/pills, backdrop blur, icons (drawn Material-style paths), press/spring motion. |
+| `Surface.kt` | Surface UI primitives: floating bars/pills, backdrop blur, icons (drawn Material-style paths), press/spring motion. |
 | `Tokens.kt` | The single design-token source: colors, spacing, radius, type, icon/component sizes, alpha, motion. Grep tests ban raw hex/dp/durations elsewhere. |
 | `Strings.kt` | Localized strings (English/Hebrew) and UI-direction handling. |
 

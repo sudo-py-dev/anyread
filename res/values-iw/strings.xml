@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Brand name stays Latin ClearRead in Hebrew UI too. -->
-    <string name="app_name">ClearRead</string>
+    <!-- Brand name stays Latin AnyRead in Hebrew UI too. -->
+    <string name="app_name">AnyRead</string>
 </resources>

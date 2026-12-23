@@ -1,6 +1,6 @@
-package com.sudopydev.glassreader
+package com.sudopydev.anyread
 
-private const val SRC = "src/com/sudopydev/glassreader"
+private const val SRC = "src/com/sudopydev/anyread"
 
 /** A module's source, all of its files together, so a source check keeps
  *  guarding its rule wherever inside the module the code lives. */

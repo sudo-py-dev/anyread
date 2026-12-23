@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-ClearRead is bilingual English/Hebrew with full RTL. Two classes of bug
+AnyRead is bilingual English/Hebrew with full RTL. Two classes of bug
 kept recurring:
 
 1. **Menus on the wrong side.** An overlay container inherited the RTL
