@@ -4,35 +4,30 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * PDF viewer geometry (v1.9.0) — pure JVM, unit-tested.
- *
- * Screenshot defects this fixes: a wide landscape table page rendered
- * as a tiny strip (fit-width with no smart start), page not centered
- * (matrix computed once, never on layout), indicator bidi-flipped in
- * Hebrew UI ("5 / 1"), invert defaulted on in dark theme.
- *
- * Coordinate model: page bitmap is pageW x pageH px (rendered size).
- * Display scale s = baseScale(fit mode) * userScale. Content size =
- * page * s. Translation clamps so content covers the viewport when
- * larger, centers when smaller — pan bounds can never lose the page.
+ * PDF scale and sharpness rules. Pure JVM, unit-tested. Where pages sit
+ * is [PdfLayout]. Zoom 1 is the page at the chosen fit.
  */
 object PdfLogic {
     enum class Fit { WIDTH, PAGE, HEIGHT }
 
+    /** Page size in points assumed when the first page is damaged. */
+    const val A4_W = 595
+    const val A4_H = 842
     const val MIN_USER_SCALE = 1f
     const val MAX_USER_SCALE = 6f
     const val DOUBLE_TAP_SCALE = 2.5f
     /** Wide page: fit-width height below this fraction of the
      *  viewport is an unreadable strip -> smart start zoom. */
     const val WIDE_STRIP_FRACTION = 0.35f
+    const val WIDE_ASPECT = 2f
     /** Smart start aims for this fraction of viewport height. */
     const val WIDE_TARGET_FRACTION = 0.55f
     const val WIDE_MAX_BOOST = 3.5f
     /** Tile (sharp region) render caps: bounded memory at any zoom. */
-    const val TILE_MAX_PIXELS = 2_000_000L // 8MB (v1.10.0 memory)
-    const val TILE_MAX_DIM = 2_560
-    /** Re-render sharp only when zoomed past this (base is ~1.6x). */
-    const val TILE_MIN_USER_SCALE = 1.15f
+    const val TILE_MAX_PIXELS = 3_000_000L // 12MB, a full phone screen
+    const val TILE_MAX_DIM = 4_096
+    /** Extra border around the screen, so small pans stay sharp. */
+    const val TILE_PAD = 0.12f
 
     fun fitFromPref(name: String?): Fit = when (name) {
         "page" -> Fit.PAGE
@@ -61,7 +56,8 @@ object PdfLogic {
 
     /** True when fit-width would leave a wide page as a thin strip. */
     fun isWideStrip(pageW: Int, pageH: Int, viewW: Int, viewH: Int): Boolean {
-        if (pageW <= pageH) return false
+        // Slides (16:9) read fine as a stack of pages on a tall phone.
+        if (pageW < pageH * WIDE_ASPECT) return false
         val fitH = max(viewW, 1).toFloat() * max(pageH, 1) / max(pageW, 1)
         return fitH < WIDE_STRIP_FRACTION * max(viewH, 1)
     }
@@ -81,24 +77,6 @@ object PdfLogic {
         return (target / max(fitH, 1f)).coerceIn(1f, WIDE_MAX_BOOST)
     }
 
-    /**
-     * Clamp translation: content smaller than viewport centers;
-     * larger clamps to edges (no lost page, no void beyond edge).
-     * [startAnchored] wide-page start: pin to start edge instead of
-     * centering horizontally (reading starts at the start side).
-     */
-    fun clampTrans(trans: Float, content: Float, view: Float): Float =
-        if (content <= view) (view - content) / 2f
-        else trans.coerceIn(view - content, 0f)
-
-    fun startTrans(content: Float, view: Float, rtl: Boolean): Float =
-        if (content <= view) (view - content) / 2f
-        else if (rtl) view - content else 0f
-
-    /** Top-anchor tall content (reading starts at top), center short. */
-    fun topTrans(content: Float, view: Float): Float =
-        if (content <= view) (view - content) / 2f else 0f
-
     fun clampUserScale(s: Float): Float =
         s.coerceIn(MIN_USER_SCALE, MAX_USER_SCALE)
 
@@ -113,18 +91,6 @@ object PdfLogic {
     fun indicator(pageIndex: Int, pageCount: Int): String =
         "\u2066${pageIndex + 1} / ${max(pageCount, 1)}\u2069"
 
-    /** Swipe decision at fit: -1 prev, +1 next, 0 stay. RTL mirrored. */
-    fun swipePage(dx: Float, velocityX: Float, thresholdPx: Float,
-                  rtl: Boolean): Int {
-        val fling = kotlin.math.abs(velocityX) > 900f &&
-            kotlin.math.abs(dx) > thresholdPx * 0.4f
-        if (kotlin.math.abs(dx) < thresholdPx && !fling) return 0
-        val dir = if (fling && kotlin.math.abs(dx) < thresholdPx)
-            velocityX else dx
-        val forward = if (rtl) dir > 0 else dir < 0
-        return if (forward) 1 else -1
-    }
-
     data class TileRect(val left: Int, val top: Int,
                         val right: Int, val bottom: Int) {
         val width get() = right - left
@@ -138,7 +104,8 @@ object PdfLogic {
      *
      * Display: screenX = transX + bitmapX * displayScale, and
      * bitmapX = pointX * bitmapW / pagePtW. Invert to find the
-     * visible point rect, pad by 12% for small pans, clamp to page.
+     * visible point rect, pad it, clamp to page. A screen too big for
+     * the cap gives up the padding first and sharpness last.
      */
     fun tileRegion(pagePtW: Int, pagePtH: Int, bitmapW: Int, bitmapH: Int,
                    viewW: Int, viewH: Int, displayScale: Float,
@@ -153,8 +120,10 @@ object PdfLogic {
         val bx1 = (viewW - transX) / displayScale
         val by1 = (viewH - transY) / displayScale
         // To points, padded
-        val padX = (bx1 - bx0) * 0.12f / pxPerPtX
-        val padY = (by1 - by0) * 0.12f / pxPerPtY
+        val padded = (1 + 2 * TILE_PAD) * (1 + 2 * TILE_PAD)
+        val pad = if (viewW.toDouble() * viewH * padded > TILE_MAX_PIXELS) 0f else TILE_PAD
+        val padX = (bx1 - bx0) * pad / pxPerPtX
+        val padY = (by1 - by0) * pad / pxPerPtY
         val left = max(0, (bx0 / pxPerPtX - padX).toInt())
         val top = max(0, (by0 / pxPerPtY - padY).toInt())
         val right = min(pagePtW, kotlin.math.ceil(bx1 / pxPerPtX + padX).toInt())
@@ -181,8 +150,4 @@ object PdfLogic {
     fun tileBitmapSize(rect: TileRect, scale: Float): Pair<Int, Int> =
         max(1, (rect.width * scale).toInt()) to
             max(1, (rect.height * scale).toInt())
-
-    /** True when a tile would actually sharpen vs the base bitmap. */
-    fun tileWorthIt(userScale: Float): Boolean =
-        userScale > TILE_MIN_USER_SCALE
 }

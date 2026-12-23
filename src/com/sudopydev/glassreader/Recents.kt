@@ -5,7 +5,9 @@ import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Recent(val uri: String, val name: String, val kind: String, val time: Long)
+/** [position] is where a PDF was left, as page + fraction of it. */
+data class Recent(val uri: String, val name: String, val kind: String,
+                  val time: Long, val position: Double = 0.0)
 
 fun MainActivity.recents(): List<Recent> {
     recentsCache?.let { return it }
@@ -15,7 +17,7 @@ fun MainActivity.recents(): List<Recent> {
     for (i in 0 until arr.length()) {
         val o = arr.optJSONObject(i) ?: continue
         out.add(Recent(o.optString("uri"), o.optString("name"),
-            o.optString("kind"), o.optLong("time")))
+            o.optString("kind"), o.optLong("time"), o.optDouble("position", 0.0)))
     }
     recentsCache = out
     return out
@@ -27,30 +29,39 @@ fun MainActivity.clearRecents() {
     releaseStaleGrants()
 }
 
+private fun MainActivity.storeRecents(list: List<Recent>) {
+    val arr = JSONArray()
+    for (r in list) {
+        val o = JSONObject().put("uri", r.uri).put("name", r.name)
+            .put("kind", r.kind).put("time", r.time)
+        if (r.position > 0) o.put("position", r.position)
+        arr.put(o)
+    }
+    recentsCache = list
+    prefs.edit().putString("recents", arr.toString()).apply()
+}
+
 /** Called ONLY after a file actually opened (never on failure). */
 fun MainActivity.addRecent(uri: Uri, name: String, kind: Detect.Kind) {
-    val list = recents().filter { it.uri != uri.toString() }.toMutableList()
-    list.add(0, Recent(uri.toString(), name, kind.name, System.currentTimeMillis()))
-    val arr = JSONArray()
-    list.take(30).forEach {
-        arr.put(JSONObject().put("uri", it.uri).put("name", it.name)
-            .put("kind", it.kind).put("time", it.time))
-    }
-    recentsCache = list.take(30)
-    prefs.edit().putString("recents", arr.toString()).apply()
+    val key = uri.toString()
+    val entry = Recent(key, name, kind.name, System.currentTimeMillis(), recentPosition(uri))
+    storeRecents((listOf(entry) + recents().filter { it.uri != key }).take(30))
     releaseStaleGrants()
 }
 
 fun MainActivity.removeRecent(uri: String) {
-    val kept = recents().filter { it.uri != uri }
-    val arr = JSONArray()
-    kept.forEach {
-        arr.put(JSONObject().put("uri", it.uri).put("name", it.name)
-            .put("kind", it.kind).put("time", it.time))
-    }
-    recentsCache = kept
-    prefs.edit().putString("recents", arr.toString()).apply()
+    storeRecents(recents().filter { it.uri != uri })
     releaseStaleGrants()
+}
+
+fun MainActivity.recentPosition(uri: Uri): Double =
+    recents().firstOrNull { it.uri == uri.toString() }?.position ?: 0.0
+
+/** Reopening a PDF continues here. Forgotten with the recent entry. */
+fun MainActivity.rememberPosition(uri: Uri, position: Double) {
+    val key = uri.toString()
+    if (recents().none { it.uri == key && it.position != position }) return
+    storeRecents(recents().map { if (it.uri == key) it.copy(position = position) else it })
 }
 
 /** Persistable grants are a finite system resource: release any

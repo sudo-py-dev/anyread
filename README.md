@@ -39,8 +39,10 @@ document leaves is when you tap Share yourself.
   CSP `default-src 'none'`, active content stripped before load, external
   links open only after you confirm. Inline CSS and `data:` images work;
   remote resources become placeholders.
-- **PDF** — read-only pager on the platform `PdfRenderer`: pinch zoom,
-  tap/swipe page turns, go-to-page, fit width, and an invert (dark) mode.
+- **PDF** — read-only, on the platform `PdfRenderer`: continuous scrolling,
+  pinch and double-tap zoom that stays sharp, go-to-page, a drag handle for
+  long files, fit width/page/height, invert, and reopening where you left
+  off. Password-protected files open on Android 15 and newer.
 - **Office** — DOCX, XLSX, PPTX, ODT, ODS, ODP, and RTF parsed natively
   (headings, emphasis, lists, tables, sheet tabs, slides), read-only,
   with in-document search and font zoom.
@@ -156,7 +158,9 @@ release**. In particular:
   chunks, flushes, reads the result back, and keeps your edits marked
   dirty on any failure — but a crash mid-write can still leave a truncated
   file. Keep backups of documents you cannot lose.
-- Files over the 64 MB cap are refused rather than opened partially.
+- Files over the 64 MB cap are refused rather than opened partially. PDFs
+  are read in place and have no such cap, except 256 MB when another app
+  hands them over as a stream.
 - A sheet shows its first 2,000 rows and 64 columns; the app says so when
   a file has more.
 - A text file with bytes that do not match its encoding opens read-and-copy

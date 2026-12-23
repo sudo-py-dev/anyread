@@ -236,7 +236,6 @@ fun MainActivity.openUri(uri: Uri, grantFlags: Int = 0) {
             val name = displayName(uri)
             val mime = try { contentResolver.getType(uri) } catch (e: Exception) { null }
             val size = fileSize(uri)
-            if (size > LoadPolicy.OFFICE_CAP_BYTES) throw TooLargeException()
             // 256KB detect sample: full file when small, so charset
             // and binary checks see the tail, not just the head.
             val head = ByteArrayOutputStream()
@@ -251,6 +250,9 @@ fun MainActivity.openUri(uri: Uri, grantFlags: Int = 0) {
                 }
             } ?: throw IllegalStateException("Cannot open")
             val headBytes = head.toByteArray()
+            // A PDF is read in place, page by page, whatever its size.
+            if (size > LoadPolicy.OFFICE_CAP_BYTES && !Detect.isPdf(headBytes))
+                throw TooLargeException()
             if (Detect.isZip(headBytes)) {
                 val all = readAllProgress(uri, LoadPolicy.OFFICE_CAP_BYTES, size, gen)
                 // ONE unzip pass shared by detection and parsing.

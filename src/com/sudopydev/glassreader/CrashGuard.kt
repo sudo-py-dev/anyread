@@ -47,6 +47,11 @@ fun MainActivity.clearCrashLog() {
 }
 
 // ---- unclean-shutdown marker + breadcrumbs (v1.10.0) ----
+/** Marker writes come from several threads: after a clean stop, work
+ *  still finishing in the background must not bring the marker back,
+ *  or the next launch reports a crash that never happened. */
+private val markerLock = Any()
+
 fun MainActivity.markerFile() = java.io.File(filesDir, "running.marker")
 
 /** Sync-write marker+breadcrumb BEFORE a risky op, so a native
@@ -57,13 +62,17 @@ fun MainActivity.breadcrumb(screen: String, action: String, detail: String) {
     try {
         val text = CrashReport.formatBreadcrumb(CrashReport.Breadcrumb(
             appVersionName(), screen, action, detail))
-        java.io.FileOutputStream(markerFile()).use { out ->
-            out.write(text.toByteArray(Charsets.UTF_8))
-            // A native crash or kill keeps the page cache, so the write
-            // alone survives it; fsync covers power loss. Never on the
-            // UI thread, where it stalls screen transitions.
-            if (Looper.myLooper() != Looper.getMainLooper()) out.fd.sync()
+        val onUi = Looper.myLooper() == Looper.getMainLooper()
+        // A native crash or kill keeps the page cache, so the write
+        // alone survives it; fsync covers power loss. Never on the
+        // UI thread, where it stalls screen transitions.
+        val out = synchronized(markerLock) {
+            if (stopped) return
+            java.io.FileOutputStream(markerFile()).also {
+                it.write(text.toByteArray(Charsets.UTF_8))
+            }
         }
+        out.use { if (!onUi) it.fd.sync() }
     } catch (_: Throwable) { }
 }
 
@@ -72,7 +81,8 @@ fun MainActivity.readBreadcrumb(): CrashReport.Breadcrumb? = try {
     if (f.exists()) CrashReport.parseBreadcrumb(f.readText()) else null
 } catch (_: Throwable) { null }
 
-fun MainActivity.clearRunningMarker() {
+fun MainActivity.clearRunningMarker() = synchronized(markerLock) {
+    stopped = true
     try { markerFile().delete() } catch (_: Throwable) { }
 }
 

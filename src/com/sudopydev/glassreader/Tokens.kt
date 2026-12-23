@@ -21,6 +21,7 @@ object Tokens {
     const val white = 0xFFFFFFFF.toInt()
     const val black = 0xFF000000.toInt()
     const val pageWhite = 0xFFFFFFFF.toInt() // PDF page paper
+    const val pageNote = 0xFF606065.toInt() // message on paper; 6:1, also inverted
     // Appearance Grey-option color wheel (reference icon)
     val wheel = intArrayOf(
         0xFF7D3C98.toInt(), 0xFFC0392B.toInt(), 0xFFD35400.toInt(),
@@ -123,6 +124,8 @@ object Tokens {
         const val sheetTabMinWidth = 84f
         const val cellMaxWidth = 260f
         const val dialogPadTop = 30f
+        const val scrollThumbWidth = 28f // drawn; the touch area is touchMin
+        const val scrollThumbHeight = 44f
         const val pillPadH = 26f
     }
 
@@ -156,7 +159,11 @@ object Tokens {
         const val swipeReturnMs = 180L
         const val swipeRemoveDp = 110f
         const val swipeFadeDp = 220f
-        const val pageSwipeDp = 70f
+        const val zoomMs = 260L
+        const val scrollMs = 320
+        const val thumbLingerMs = 1400L
+        const val settleMs = 140L // still this long: sharpen what is shown
+        const val spinnerDelayMs = 300L // faster loads show no spinner
         const val slideUpDp = 28f
         const val slideDownDp = 36f
         const val screenSlideDp = 32f

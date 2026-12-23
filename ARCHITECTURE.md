@@ -32,7 +32,11 @@ All sources live in `src/com/sudopydev/glassreader/`:
 | `EditorHistory.kt`, `EditorStream.kt` | Change tracking and undo/redo; appending the parts of a big file. |
 | `EditorSave.kt`, `EditorFind.kt`, `EditorPreview.kt`, `EditorTint.kt` | Guarded saving, find, plain/preview switching, syntax tint. |
 | `Preview.kt` | Markdown preview and the hardened WebView for HTML/SVG. |
-| `PdfView.kt`, `PdfLogic.kt` | PDF pager on `PdfRenderer` (cache, zoom, tiles, page turns) and its geometry (pure). |
+| `PdfOpen.kt`, `PdfPages.kt` | Opening a PDF (password, streamed files) and the only code that touches the platform `PdfRenderer`. |
+| `PdfView.kt` | The PDF screen: bars, menu, go to page, hints, saved state. |
+| `PdfPagesView.kt`, `PdfScrollThumb.kt` | The scrolling, zooming stack of pages (touch, keys, mouse, TalkBack) and its drag handle. |
+| `PdfRenderQueue.kt` | Decides what to render next, one native call at a time, and owns the bitmaps. |
+| `PdfLayout.kt`, `PdfLogic.kt` | Page positions, reading place, zoom, sharp-region and memory rules. Pure logic. |
 | `OfficeView.kt` | Read-only office screen: search, zoom, and its two bodies (flowing document, sheets). |
 | `OfficeTables.kt` | Aligned tables, and the recycled grid sheets are shown in. |
 | `OfficeLogic.kt` | How a document is cut into lazily shown pieces, searched, and measured. Pure logic. |
@@ -62,7 +66,7 @@ dialogs) sit in a dedicated overlay layer with physical anchoring (see
 [ADR 0006](docs/decisions/0006-rtl-physical-anchoring.md)). Configuration
 changes (theme, font scale, rotation) rebuild the current screen while
 preserving document state; `onSaveInstanceState` persists URI, kind,
-charset, cursor, preview mode, PDF page, and dirty text up to a bounded
+charset, cursor, preview mode, PDF place and zoom, and dirty text up to a bounded
 size, with an honest notice when the text is too large to stash.
 
 ## Threading
@@ -74,7 +78,7 @@ size, with an honest notice when the text is too large to stash.
   views, so a slow parse finishing after the user navigated away is
   dropped, not applied to the wrong screen.
 - `onDestroy` tears down in order: executor shutdown, callbacks removed,
-  `PdfRenderer`/file descriptor closed under the render lock, WebView
+  `PdfRenderer`/file descriptor closed on the PDF thread, WebView
   stopped and destroyed.
 - Per-keystroke work is bounded: dirty state is an incremental
   length+hash fingerprint, content-direction detection scans a bounded
@@ -118,8 +122,10 @@ blocks save-over, and still allows Save-a-copy. See
 Office and preview parsing have their own bounds: entry-count and
 total-size caps, per-sheet column/cell caps, block/slide caps, RTF
 depth/output caps, a 2M-character preview cap, and cancellation when the
-user leaves mid-parse. PDF rendering caps bitmap dimensions/pixels and
-recycles evicted pages (never the displayed one).
+user leaves mid-parse. PDF rendering caps bitmap dimensions/pixels, and
+the page cache drops the pages farthest from the screen first (never a
+visible one). A PDF that arrives as a stream is copied to a private cache
+file, 256 MB at most, that is unlinked as soon as it is open.
 
 ## Save integrity
 

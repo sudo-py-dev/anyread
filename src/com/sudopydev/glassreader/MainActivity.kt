@@ -57,6 +57,9 @@ class MainActivity : Activity() {
     /** Undo history handed from the old editor to its rebuilt twin. */
     var carriedHistory: Pair<List<String>, List<String>>? = null
     /** Parsed document and position handed across an office rebuild. */
+    /** In the background: no running marker (see breadcrumb). */
+    @Volatile var stopped = false
+    var carriedPdfUnlock: PdfUnlock? = null
     var carriedOffice: Pair<Detect.Result, Office.Doc>? = null
     var pendingOfficeView: Bundle? = null
     /** SEND_MULTIPLE remainder: tried in order when an open fails. */
@@ -208,6 +211,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         // Foreground again: running marker back on.
+        stopped = false
         breadcrumb(currentScreen, lastAction, "")
     }
 

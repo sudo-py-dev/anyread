@@ -55,7 +55,7 @@ fun MainActivity.restoreState(state: Bundle): Boolean {
                 val uri = state.getString("uri")?.let { Uri.parse(it) }
                     ?: return false
                 showPdf(uri, state.getString("name") ?: "PDF",
-                    ++openGeneration, state.getInt("page", 0))
+                    ++openGeneration, pdfPlaceFrom(state))
                 true
             }
             "office" -> {

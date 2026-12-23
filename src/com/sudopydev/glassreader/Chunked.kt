@@ -28,6 +28,9 @@ object LoadPolicy {
     const val TABLE_BATCH = 200
     /** PDF render cache bound in bytes. */
     const val PDF_CACHE_BYTES = 24 * 1024 * 1024
+    /** A PDF that arrives as a stream is copied to disk up to this. */
+    const val PDF_COPY_CAP_BYTES = 256L * 1024 * 1024
+    const val PDF_COPY_BUFFER = 64 * 1024
 
     fun isChunkedText(sizeBytes: Long): Boolean =
         sizeBytes > TEXT_CHUNKED_BYTES
