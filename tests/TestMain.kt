@@ -1015,6 +1015,7 @@ fun main() {
         "gla" + "ss")
     check(oldNames.none { projectText.lowercase().contains(it) },
         "no old-name remnant in the project")
+    check(!projectText.contains('\u2014'), "no em dash in the project's text")
     check(java.io.File("build.sh").readText().contains("APP_NAME=\"AnyRead\"") &&
         java.io.File("build.sh").readText().contains("VERSION_NAME=\"0.0.1\""),
         "build.sh AnyRead 0.0.1")
@@ -1716,7 +1717,7 @@ fun main() {
 
     // Reorder >4M chars: adjacency-preserving block swap. Sum/xor/
     // pair/triple are IDENTICAL; only the position-weighted rolling
-    // hash differs — and the exact baseline is over the 4M cap, so
+    // hash differs, and the exact baseline is over the 4M cap, so
     // the fingerprint alone must (and does) detect it.
     val blockA = "a".repeat(2_100_000)
     val blockB = "b".repeat(2_100_000)

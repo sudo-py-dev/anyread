@@ -105,7 +105,7 @@ private var crashGuardInstalled = false
 
 /** Global handler: record + flag, then delegate to the system
  *  handler. Next launch shows the report screen instead of
- *  reopening whatever crashed — no blank screen, no loop.
+ *  reopening whatever crashed: no blank screen, no loop.
  *  Installed once per process: chaining one handler per recreation
  *  recorded the same crash several times. */
 fun MainActivity.installCrashGuard() {

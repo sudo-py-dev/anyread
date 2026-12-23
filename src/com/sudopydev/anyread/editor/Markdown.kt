@@ -171,7 +171,7 @@ object Markdown {
     const val MAX_INLINE_DEPTH = 32
 
     /** Inline: **bold** __bold__ *italic* _italic_ ~~strike~~ `code`
-     *  [text](url) ![alt](src) — image becomes an alt run, never fetched.
+     *  [text](url) ![alt](src): image becomes an alt run, never fetched.
      *  Linear per nesting level, recursion depth capped. */
     fun parseInline(src: String): List<Run> = parseInline(src, 0)
 

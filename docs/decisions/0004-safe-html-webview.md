@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-Users open HTML files — saved pages, exports, attachments — and expect them
+Users open HTML files (saved pages, exports, attachments) and expect them
 to render, not show as source. Rendering HTML with a stock WebView is
 rendering untrusted code: scripts, trackers, form posts, `file://` access,
 and navigation traps. The app is offline and zero-permission (ADR 0002),
@@ -34,7 +34,7 @@ editor always one toggle away:
 
 - An HTML attachment can be read safely: it cannot run code, phone home,
   read local files, or silently redirect.
-- Pages that depend on JavaScript or remote assets render incompletely —
+- Pages that depend on JavaScript or remote assets render incompletely,
   by design, and the UI says content was blocked rather than failing
   silently.
 - Defense is layered (sanitizer + CSP + interception + settings), so one

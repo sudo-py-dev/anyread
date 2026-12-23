@@ -136,7 +136,7 @@ Opening a file is a pipeline, not an extension lookup:
 
 1. Metadata first: display name, declared MIME type, size.
 2. A bounded sample (256 KB; whole file when small) is sniffed for magic
-   bytes — PDF, ZIP, OLE (legacy office / encrypted OOXML), RTF, images
+   bytes: PDF, ZIP, OLE (legacy office / encrypted OOXML), RTF, images
    that are really SVG, and so on.
 3. ZIP containers are subtyped by their entries (`word/`, `xl/`, `ppt/`,
    ODF `mimetype`) so DOCX/XLSX/PPTX/ODT/ODS/ODP are told apart even when
@@ -147,7 +147,7 @@ Opening a file is a pipeline, not an extension lookup:
 5. Binary content masquerading as text triggers a warning and blocks
    save-over; a Save-a-copy path remains available.
 
-The detected kind — not the filename — decides which screen opens, and is
+The detected kind, not the filename, decides which screen opens, and is
 shown to the user. Zero-byte files get an honest error for PDF/office and
 an empty editor for text. Encrypted OOXML (OLE container with
 `EncryptionInfo`) gets a password notice instead of a parse error.
@@ -182,7 +182,7 @@ Saving is treated as the one operation that must never lie:
   re-run with the latest text instead of racing.
 - Writes are chunked and flushed, then the file is read back and compared
   with the bytes written. Any failure keeps the document dirty and
-  offers Retry or Save-a-copy — never a silent success.
+  offers Retry or Save-a-copy, never a silent success.
 - Encoding is strict: a character that cannot be represented in the file's
   charset is an error (with a UTF-8 copy option), never a `?`.
 - A file whose bytes did not all decode is copy-only: writing it back would
@@ -216,7 +216,7 @@ Hebrew is a first-class layout, not a mirror afterthought:
 ## Design system
 
 `Tokens.kt` is the only place raw values may live: palette (sampled
-programmatically from reference screenshots — e.g. background `#1E1E1E`,
+programmatically from reference screenshots, e.g. background `#1E1E1E`,
 surface `#2C2C2E`, stroke `#4B4B4D`, secondary text `#98989C`), spacing,
 radius, type, icon sizes, alpha, and motion durations. Grep-based tests
 fail the build if a raw hex color, literal dp, or literal duration appears

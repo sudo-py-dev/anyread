@@ -53,5 +53,5 @@ Make save honest and conservative rather than atomic-but-faked:
   with `?` substitutions. That friction is intentional: silent data loss
   is worse than a dialog.
 - More states to test (queued saves, failed verify, external change,
-  oversize dirty restore) — covered by JVM tests on the save policy, with
+  oversize dirty restore), covered by JVM tests on the save policy, with
   per-provider SAF behavior still needing device verification.

@@ -54,6 +54,6 @@ body:
     id: steps
     attributes:
       label: What were you doing?
-      description: Steps before the crash. File type is enough (e.g. "opening a PDF") — no file name or content.
+      description: Steps before the crash. File type is enough (e.g. "opening a PDF"); no file name or content.
     validations:
       required: false

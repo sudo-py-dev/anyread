@@ -154,7 +154,7 @@ class PendingTextLoad(val totalBytes: Long) {
     @Volatile var lossy = false
     @Volatile var shown = false
     @Volatile var loadedBytes = 0L
-    /** (chunkText, isFinal, percent) — always called on UI thread. */
+    /** (chunkText, isFinal, percent), always called on UI thread. */
     var onAppend: ((String, Boolean, Int) -> Unit)? = null
     /** Mid-stream failure after first part shown (UI thread). */
     var onError: ((String) -> Unit)? = null
@@ -165,8 +165,8 @@ class PendingTextLoad(val totalBytes: Long) {
  * Streamed-file safety: the loader's [PendingTextLoad.complete]
  * flips on the IO thread BEFORE the final chunk is flushed into the
  * editor, so it must never gate save/undo/share. Only
- * [flushedComplete] — set on the UI thread after the final append is
- * actually in the editor — means the editor holds the whole file.
+ * [flushedComplete] (set on the UI thread after the final append is
+ * actually in the editor) means the editor holds the whole file.
  * Until then save/save-as/share/undo/redo are blocked: a snapshot or
  * undo stack entry taken on the prefix would drop the tail.
  * An incomplete stream (failure after first part) may save a COPY of

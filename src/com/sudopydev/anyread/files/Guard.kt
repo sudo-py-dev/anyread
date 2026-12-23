@@ -289,7 +289,7 @@ object PlaceholderGuard {
 }
 
 /**
- * Encoding choice (Settings only — never in the three-dots
+ * Encoding choice (Settings only, never in the three-dots
  * menu). The persisted choice is the default for NEW files (and
  * shared-text buffers). An existing file keeps its detected encoding
  * on save unless the user changes the choice in Settings while that

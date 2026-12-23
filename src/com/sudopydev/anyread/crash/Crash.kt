@@ -54,7 +54,7 @@ object CrashReport {
         device = sanitizeField(device, 80),
         screen = sanitizeField(screen, 40).ifEmpty { "unknown" },
         action = sanitizeField(action, 60).ifEmpty { "unknown" },
-        // Class only — message deliberately excluded (privacy).
+        // Class only; message deliberately excluded (privacy).
         exceptionClass = sanitizeField(error.javaClass.name, 120),
         frames = error.stackTrace.take(MAX_FRAMES).map { frameLine(it) }
     )
@@ -99,7 +99,7 @@ object CrashReport {
     // breadcrumb sync-written before risky ops, cleared on clean
     // background/exit. Dirty marker next launch = closed
     // unexpectedly. Breadcrumb carries screen/action/render params
-    // only — never file name, URI or content (sanitized fields).
+    // only, never file name, URI or content (sanitized fields).
 
     data class Breadcrumb(val appVersion: String, val screen: String,
                           val action: String, val detail: String)

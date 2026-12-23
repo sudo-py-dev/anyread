@@ -576,7 +576,7 @@ object Office {
                                 }
                                 word == "bullet" -> out.append("• ")
                                 word == "endash" -> out.append('–')
-                                word == "emdash" -> out.append('—')
+                                word == "emdash" -> out.append('\u2014')
                                 word == "lquote" -> out.append('‘')
                                 word == "rquote" -> out.append('’')
                                 word == "ldblquote" -> out.append('“')

@@ -35,7 +35,7 @@ and wrong for geometry that is already computed in physical pixels.
 
 ## Consequences
 
-- Menus open next to the button that summoned them, in both languages —
+- Menus open next to the button that summoned them, in both languages,
   the single most visible RTL bug class is closed structurally, not by
   patching coordinates per screen.
 - Mixed-language documents read correctly regardless of UI language,

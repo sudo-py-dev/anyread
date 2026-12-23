@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-Text files people actually open — logs, CSV exports, JSON dumps — can be
+Text files people actually open (logs, CSV exports, JSON dumps) can be
 tens of megabytes. Reading one whole on the UI thread freezes the app;
 reading it whole anywhere risks OOM once it lands in an editable text
 buffer with undo history and syntax tinting. Refusing large files outright
@@ -18,7 +18,7 @@ original.
   in coalesced chunks, so the document is readable while the rest streams
   in. A 64 MB cap bounds total size; files known to exceed it are refused
   up front with a clear message.
-- While streaming, Save, Save As, and Share are blocked — the in-memory
+- While streaming, Save, Save As, and Share are blocked: the in-memory
   text is a prefix, and writing it back would destroy the tail.
 - Leaving mid-stream asks for confirmation first and cancels the stream
   only on confirm, never before the dialog.

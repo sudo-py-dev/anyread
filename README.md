@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/icon.svg" alt="AnyRead app icon" width="88">
   <h1>AnyRead</h1>
-  <p><strong>Open almost any document on Android — offline, with zero permissions.</strong></p>
+  <p><strong>Open almost any document on Android, offline and with zero permissions.</strong></p>
   <p>Free and open source. Reads PDF, Office, Markdown and HTML files, and edits text and code.<br>For Android 8.0 and newer, in English and Hebrew.</p>
 
 [Website](https://sudopydev.vercel.app/tool/anyread) · [Features](#features) · [Formats](#formats) · [Privacy](#privacy) · [Building](#building) · [Known limits](#status-and-honest-limits)
@@ -31,25 +31,25 @@ document leaves is when you tap Share yourself.
 
 ### Reading and editing
 
-- **Text & code editor** — line numbers with a content-direction gutter,
+- **Text & code editor**: line numbers with a content-direction gutter,
   find, word wrap toggle, undo/redo, syntax tinting, font zoom, and
   per-paragraph direction so mixed Hebrew/English text lays out correctly.
-- **Encoding preserved** — UTF-8/16/32 (with BOM) and windows-1255 are
+- **Encoding preserved**: UTF-8/16/32 (with BOM) and windows-1255 are
   detected on open and written back on save. Characters that cannot be
   encoded are an error, never silently replaced with `?`.
-- **Markdown** — plain editor ⇄ native preview (headings, emphasis,
+- **Markdown**: plain editor ⇄ native preview (headings, emphasis,
   checklists, quotes, code, tables, links with a confirm step, RTL).
-- **HTML / XHTML / SVG** — plain editor ⇄ safe rendered view: JavaScript
+- **HTML / XHTML / SVG**: plain editor ⇄ safe rendered view: JavaScript
   off, storage off, file/content access off, every request intercepted,
   CSP `default-src 'none'`, active content stripped before load, external
   links open only after you confirm. Inline CSS and `data:` images work;
   remote resources become placeholders.
-- **PDF** — read-only, on the platform `PdfRenderer`: continuous scrolling,
+- **PDF**: read-only, on the platform `PdfRenderer`: continuous scrolling,
   pinch and double-tap zoom that stays sharp, go-to-page, a drag handle for
   long files, fit width/page/height, invert, and reopening where you left
   off. On Android 15, and on 12 to 14 with current system updates, also
   text search, tappable links and password-protected files.
-- **Office** — DOCX, XLSX, PPTX, ODT, ODS, ODP, and RTF parsed natively
+- **Office**: DOCX, XLSX, PPTX, ODT, ODS, ODP, and RTF parsed natively
   (headings, emphasis, lists, tables, sheet tabs, slides), read-only,
   with in-document search and font zoom.
 
@@ -58,7 +58,7 @@ document leaves is when you tap Share yourself.
 - Registers for `VIEW`, `EDIT`, `SEND`, and `SEND_MULTIPLE` intents by MIME
   type **and** by file extension, so it shows up in "Open with" for the
   files it handles.
-- **Real type detection** — metadata, magic bytes, ZIP subtype (DOCX vs
+- **Real type detection**: metadata, magic bytes, ZIP subtype (DOCX vs
   XLSX vs ODT…), and charset sniffing decide how a file opens, not just its
   name. A `.txt` that is really a PDF opens as a PDF; the detected type is
   shown in the UI.
@@ -103,7 +103,7 @@ to do it.
 
 ## Privacy
 
-- **Zero permissions.** The manifest declares none — no internet, no
+- **Zero permissions.** The manifest declares none: no internet, no
   storage, no contacts, nothing. Files are reached only through the system
   picker and intents you initiate (Storage Access Framework).
 - **Fully offline.** There is no network code path to audit: no `INTERNET`
@@ -127,7 +127,7 @@ target SDK 35. You need:
 
 The script compiles resources with `aapt2`, Kotlin with `kotlinc`, dexes
 with `d8`, then zipaligns and signs with `apksigner`. Signing uses your own
-keystore, kept **outside** the repository — never commit a keystore or its
+keystore, kept **outside** the repository; never commit a keystore or its
 password (see `.gitignore`).
 
 Publishing a version is described in [docs/releases](docs/releases/README.md).
@@ -155,9 +155,9 @@ release**. In particular:
 - It has **not been systematically tested on physical devices or an
   emulator**. Verification so far is JVM unit tests plus rendered QA
   previews inspected by eye; those previews are replicas of the UI, not
-  device screenshots. Real-device feel — keyboard/IME behavior, intent
+  device screenshots. Real-device feel (keyboard/IME behavior, intent
   chooser behavior per OEM, PDF zoom, backdrop-blur performance, Hebrew
-  glyph rendering, and SAF write-back per storage provider — still needs
+  glyph rendering, and SAF write-back per storage provider) still needs
   on-device confirmation.
 - Legacy DOC/XLS/PPT support is text extraction only; layout, images, and
   some content will be missing.
@@ -166,7 +166,7 @@ release**. In particular:
 - Saving through SAF cannot atomically replace a file the way a
   temp-file-and-rename can on a normal filesystem. AnyRead writes in
   chunks, flushes, reads the result back, and keeps your edits marked
-  dirty on any failure — but a crash mid-write can still leave a truncated
+  dirty on any failure, but a crash mid-write can still leave a truncated
   file. Keep backups of documents you cannot lose.
 - Files over the 64 MB cap are refused rather than opened partially. PDFs
   are read in place and have no such cap, except 256 MB when another app
@@ -189,7 +189,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
 
 
 ## Crash reports
@@ -197,7 +197,7 @@ MIT — see [LICENSE](LICENSE).
 If AnyRead crashes, the next launch shows a clean report screen
 instead of reopening whatever crashed. The report is minimal: app
 version, Android version, device model, screen/action, exception
-class and top stack frames — never file content, file names, URIs,
+class and top stack frames, never file content, file names, URIs,
 or personal data. Nothing is sent automatically; you choose Copy,
 Share, or Open GitHub issue (prefilled with the
 [crash report template](.github/ISSUE_TEMPLATE/crash_report.yml)).

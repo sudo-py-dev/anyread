@@ -37,6 +37,6 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
-      description: File type is enough — no file name or content needed.
+      description: File type is enough; no file name or content needed.
     validations:
       required: true

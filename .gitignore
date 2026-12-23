@@ -1,4 +1,4 @@
-# Signing — never commit keystores or passwords
+# Signing: never commit keystores or passwords
 *.keystore
 *.jks
 *.p12

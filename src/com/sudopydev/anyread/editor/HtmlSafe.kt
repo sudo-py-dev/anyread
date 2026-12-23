@@ -3,7 +3,7 @@ package com.sudopydev.anyread
 /**
  * Safe HTML preparation, pure JVM (unit-tested). Defense in depth:
  * the WebView also runs with JavaScript disabled, no file/content access,
- * and every network request intercepted — this sanitizer is layer one.
+ * and every network request intercepted; this sanitizer is layer one.
  *
  * Removes active content (script/iframe/object/embed/form/meta-refresh/
  * base/link/frame/applet), event handlers, javascript:/vbscript:/

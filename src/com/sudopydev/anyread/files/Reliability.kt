@@ -16,7 +16,7 @@ import java.nio.charset.CodingErrorAction
  *  + adjacent-pair/triple mixes + rolling = sum of mix(c_i) * BASE^i.
  *  Pair/triple mixes miss an adjacency-preserving reorder (swap two
  *  equal-length blocks between identical boundary chars: same
- *  characters, same adjacencies, new order) — and the exact-baseline
+ *  characters, same adjacencies, new order), and the exact-baseline
  *  compare that used to catch it was capped at 4M chars, so a big
  *  file reorder could skip the unsaved-changes warning. The rolling
  *  hash weights every character by its position, so ANY reorder
@@ -101,7 +101,7 @@ data class Fingerprint(val length: Int, val sum: Long, val xor: Long,
 
 /** Incremental dirty tracking. Baseline = last saved/loaded snapshot
  *  fingerprint ONLY (never "whatever the editor shows when the async
- *  save finishes" — edits during save stay dirty). */
+ *  save finishes": edits during save stay dirty). */
 class DirtyTracker {
     private var baseline = Fingerprint(0, 0, 0)
     private var current = Fingerprint(0, 0, 0)
@@ -111,7 +111,7 @@ class DirtyTracker {
     // Exact baseline for the leave/share compare, bounded for memory:
     // a reference to the loaded/saved string (no copy) or, while
     // streaming, an append-built copy only while it stays small.
-    // This is not the gate — the rolling fingerprint
+    // This is not the gate; the rolling fingerprint
     // detects reorders at any size; exact compare only adds a check
     // when the baseline happens to be retained.
     private var baselineText: String? = ""
@@ -152,7 +152,7 @@ class DirtyTracker {
      *  removing [removedLen] chars touches. The watcher extracts the
      *  same range from the NEW text (end shifted by the length
      *  delta) and passes it as the edit window, so only those chunks
-     *  are re-hashed — O(window + chunks), never O(file). */
+     *  are re-hashed: O(window + chunks), never O(file). */
     fun chunkRangeFor(pos: Int, removedLen: Int): Pair<Int, Int> {
         if (chunks.isEmpty()) return 0 to 0
         var offset = 0; var start = 0; var end = current.length
@@ -193,7 +193,7 @@ class DirtyTracker {
     }
 
     /** Append [seg] to a chunk list (streaming), merging into the
-     *  last chunk via its polynomial hash — no content needed. */
+     *  last chunk via its polynomial hash; no content needed. */
     private fun appendChunks(list: MutableList<Fingerprint.Chunk>,
                              seg: CharSequence) {
         var i = 0
@@ -221,7 +221,7 @@ class DirtyTracker {
      * order mixes update exactly across the boundaries.
      * [window]/[windowStart]: new text covering the chunks the edit
      * touched (see [chunkRangeFor]) so the position-weighted
-     * rolling hash updates incrementally — a pure reorder (cut/
+     * rolling hash updates incrementally: a pure reorder (cut/
      * paste, drag, block swap) registers dirty at ANY file size.
      * [newTail], when given, is the editor's new last <=64 chars.
      */
@@ -337,14 +337,14 @@ class DirtyTracker {
     val isDirty: Boolean get() = forceDirty || fingerprintDirty()
     /** Dirty check for leave/share/state. The rolling fingerprint is
      *  the gate at any size; the retained exact baseline,
-     *  when available, is an additional check — never a cap that
+     *  when available, is an additional check, never a cap that
      *  lets a >4M reorder through. */
     fun isDirtyExact(currentText: CharSequence): Boolean {
         if (forceDirty) return true
         // Retained exact baseline is authoritative for the passed
         // text; past the retention cap the rolling fingerprint
         // (maintained incrementally from the same edits) is the
-        // gate — a >4M reorder cannot slip through either way.
+        // gate: a >4M reorder cannot slip through either way.
         val exact = baselineText
         if (exact != null) return currentText.toString() != exact
         return fingerprintDirty()
@@ -359,7 +359,7 @@ class DirtyTracker {
  *  queued; the caller immediately starts that queued save, whose
  *  request() now returns START. The old finish() kept the slot held
  *  for the queued run, so the queued saveTo() re-queued itself and
- *  the gate stayed locked forever — every later save blocked.
+ *  the gate stayed locked forever: every later save blocked.
  *  A hung provider write is abandoned after [TIMEOUT_MS]: the
  *  generation bumps, so the stale completion is ignored (it must not
  *  mark saved or release a newer save's slot) and later saves run. */
@@ -412,7 +412,7 @@ class SaveGate {
 }
 
 /** Actual-write serialization per URI. The SaveGate
- *  watchdog abandons a hung save so the gate/UI unblock — but the
+ *  watchdog abandons a hung save so the gate/UI unblock, but the
  *  abandoned write may still be running in the provider and finish
  *  LATER. Without this, that stale write landing after a newer save
  *  overwrites the newer content with old text. Here the per-URI
@@ -496,7 +496,7 @@ object WriteVerify {
     /** Stream-compare [data] against everything readable from [input]
      *  (exact bytes + exact EOF; shorter, longer or different content
      *  all DIFFER). Bounded memory: one 64KB buffer regardless of
-     *  file size. Throws on IO error — caller maps to UNAVAILABLE. */
+     *  file size. Throws on IO error; caller maps to UNAVAILABLE. */
     fun compareStream(data: ByteArray,
                       input: java.io.InputStream): ReadBack {
         val buf = ByteArray(64 * 1024)
@@ -521,7 +521,7 @@ object WriteVerify {
      * Stops at the first OK. A DIFFER read-back is retried too (the
      * provider may still be flushing its own copy), but only a final
      * non-OK verdict fails the save. UNKNOWN (no read-back, provider
-     * won't report size) is accepted after retries — no evidence of
+     * won't report size) is accepted after retries: no evidence of
      * loss is not a failure.
      */
     fun verifyWithRetries(writtenBytes: Long,

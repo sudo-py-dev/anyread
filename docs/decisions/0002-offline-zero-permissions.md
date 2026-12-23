@@ -4,8 +4,8 @@ Status: accepted
 
 ## Context
 
-Document viewers are a privacy-sensitive category: the files people open —
-contracts, statements, IDs, medical records — are exactly the ones that
+Document viewers are a privacy-sensitive category: the files people open
+(contracts, statements, IDs, medical records) are exactly the ones that
 should not leave the device. Typical viewers request broad storage access,
 internet for ads/analytics/cloud conversion, and accounts. Each permission
 is both a risk and a reason for a user to distrust the app.
@@ -16,7 +16,7 @@ and the grant covers exactly that document.
 
 ## Decision
 
-Declare **zero permissions** in the manifest — no `INTERNET`, no storage,
+Declare **zero permissions** in the manifest: no `INTERNET`, no storage,
 nothing. All file access goes through SAF and intents (`VIEW`, `EDIT`,
 `SEND`, `SEND_MULTIPLE`). There is no network code, no account, no
 analytics, no ads. Recents use persistable URI grants the user already
@@ -27,7 +27,7 @@ system share sheet at the user's explicit tap.
 
 - Privacy is enforced by the OS, not by policy: without `INTERNET` the app
   cannot phone home even if a future bug tried.
-- Install friction disappears — there is no permission prompt to explain.
+- Install friction disappears: there is no permission prompt to explain.
 - Features that need the network are off the table by design: no cloud
   sync, no remote rendering/conversion, no fetching remote images in HTML
   (they become placeholders), no update checks.

@@ -1,16 +1,16 @@
 package com.sudopydev.anyread
 
 /**
- * DESIGN TOKENS — the single source of truth.
+ * DESIGN TOKENS: the single source of truth.
  *
  * Every color is defined ONCE here (Palette per theme + Tokens
  * constants); every spacing / radius / type / icon / size / motion
  * value comes from Tokens. Screens and components reference tokens
- * only — no raw hex, no magic dp/sp/ms elsewhere. Enforced by grep
+ * only: no raw hex, no magic dp/sp/ms elsewhere. Enforced by grep
  * tests in tests/TestMain.kt (raw hex allowed only in this file).
  *
  * Palette values are EXACT sampled hex (qa/sample_palette.py,
- * qa/palette-sampled.md — region medians, no eyeballing):
+ * qa/palette-sampled.md: region medians, no eyeballing):
  * bg #1E1E1E (grey dark) / #000000 (black dark), card #2C2C2E,
  * hairline #38383A, secondary #96959A, toggles #5C5C5E/#3F3F41 off,
  * #9A999E/#000000 on. Light mirrors the same greys.

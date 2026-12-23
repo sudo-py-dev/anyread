@@ -7,14 +7,14 @@ Status: accepted
 Early iterations drifted: greys that almost matched, pills a few dp too
 tall, one screen's spacing disagreeing with another's. "Clean" turned out
 to be a precise, measurable property of the reference UI the design follows
-— exact background, surface, hairline, and secondary-text values — and
+(exact background, surface, hairline, and secondary-text values) and
 eyeballing hex codes kept missing it. Hard-coded values scattered across
 screens made every correction a hunt.
 
 ## Decision
 
-- All visual constants — colors, spacing, radius, type sizes, icon and
-  component sizes, alpha, motion durations — live in one file,
+- All visual constants (colors, spacing, radius, type sizes, icon and
+  component sizes, alpha, motion durations) live in one file,
   `Tokens.kt`, and are referenced everywhere else.
 - Palette values are **sampled programmatically** from reference
   screenshots (region medians, dominant-color histograms), not picked by
