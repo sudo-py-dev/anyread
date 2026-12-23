@@ -15,7 +15,9 @@ class PdfRenderQueue(private val pages: PdfPages, private val layout: PdfLayout,
                      private val worker: Executor, private val ui: Handler,
                      private val crumb: (action: String, detail: String) -> Unit,
                      private val changed: () -> Unit,
-                     private val measured: (List<Pair<Int, Pair<Int, Int>?>>) -> Unit) {
+                     private val measured: (List<Pair<Int, Pair<Int, Int>?>>) -> Unit,
+                     /** Search went on; true when the current hit moved. */
+                     private val searched: (Boolean) -> Unit) {
     class Tile(val bitmap: Bitmap, val rect: PdfLogic.TileRect, val scale: Float)
 
     /** The part of a page on screen, drawn sharper than its base. */
@@ -30,12 +32,18 @@ class PdfRenderQueue(private val pages: PdfPages, private val layout: PdfLayout,
     private var visible = IntRange.EMPTY
     private var wanted: List<Int> = emptyList()
     private var wishes: List<TileWish> = emptyList()
+    private val links = HashMap<Int, List<PdfLink>>()
     private var running = false
     private var closed = false
 
     fun base(page: Int): Bitmap? = bases[page]
     fun tile(page: Int): Tile? = tiles[page]
     fun hasFailed(page: Int) = page in failed
+    fun links(page: Int): List<PdfLink> = links[page] ?: emptyList()
+
+    /** The search in progress; null when there is none. */
+    var find: PdfFind? = null
+        set(value) { field = value; next() }
 
     /** What the screen shows now. [wanted] is in order of importance. */
     fun request(visible: IntRange, wanted: List<Int>, wishes: List<TileWish>) {
@@ -73,10 +81,15 @@ class PdfRenderQueue(private val pages: PdfPages, private val layout: PdfLayout,
         if (closed || running) return
         val page = wanted.firstOrNull { missing(it) && fits(it) }
         val wish = wishes.firstOrNull { it.page !in noTile && !alreadySharp(it) }
+        val unread = if (PdfPages.isModern) visible.firstOrNull {
+            it !in links && it !in failed } else null
+        val search = find?.takeIf { !it.done }
         when {
             page != null && page in visible -> renderBase(page)
             wish != null -> renderTile(wish)
+            unread != null -> readLinks(unread)
             page != null -> renderBase(page)
+            search != null -> searchOn(search)
             else -> measure()
         }
     }
@@ -118,6 +131,34 @@ class PdfRenderQueue(private val pages: PdfPages, private val layout: PdfLayout,
             else if (wishes.none { it.page == wish.page }) bitmap.recycle()
             else tiles.put(wish.page, Tile(bitmap, wish.rect, wish.scale))?.bitmap?.recycle()
             changed()
+        }
+    }
+
+    private fun readLinks(page: Int) {
+        run("pdf links", "page ${page + 1} of ${layout.count}", { pages.links(page) }) {
+            links[page] = it ?: emptyList()
+        }
+    }
+
+    /** A slice of the search, then the screen gets its turn again. */
+    private fun searchOn(search: PdfFind) {
+        val batch = search.pending(LoadPolicy.PDF_SEARCH_BATCH)
+        run("pdf search", "from page ${batch.first() + 1} of ${layout.count}", {
+            val until = System.nanoTime() + LoadPolicy.PDF_SEARCH_SLICE_MS * 1_000_000
+            val out = ArrayList<Pair<Int, List<List<PdfBox>>>>()
+            for (page in batch) {
+                // A page that cannot be read has no matches; go on.
+                out.add(page to try { pages.search(page, search.query) }
+                    catch (e: Exception) { emptyList() })
+                if (System.nanoTime() > until) break
+            }
+            out
+        }) { results ->
+            if (search !== find) return@run
+            var moved = false
+            for ((page, hits) in results ?: batch.map { it to emptyList<List<PdfBox>>() })
+                if (search.add(page, hits)) moved = true
+            searched(moved)
         }
     }
 

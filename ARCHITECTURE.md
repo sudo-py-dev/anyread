@@ -32,7 +32,9 @@ All sources live in `src/com/sudopydev/glassreader/`:
 | `EditorHistory.kt`, `EditorStream.kt` | Change tracking and undo/redo; appending the parts of a big file. |
 | `EditorSave.kt`, `EditorFind.kt`, `EditorPreview.kt`, `EditorTint.kt` | Guarded saving, find, plain/preview switching, syntax tint. |
 | `Preview.kt` | Markdown preview and the hardened WebView for HTML/SVG. |
-| `PdfOpen.kt`, `PdfPages.kt` | Opening a PDF (password, streamed files) and the only code that touches the platform `PdfRenderer`. |
+| `PdfOpen.kt`, `PdfPages.kt` | Opening a PDF (password, streamed files) and what can be asked of an open one. |
+| `PdfEngine.kt` | The only code that touches the platform renderers: `PdfRenderer`, and `PdfRendererPreV` on updated Android 12 to 14. |
+| `PdfFindBar.kt`, `PdfFind.kt` | Search in a PDF: the bar, and the order, stepping and count of matches plus link hit-testing (pure). |
 | `PdfView.kt` | The PDF screen: bars, menu, go to page, hints, saved state. |
 | `PdfPagesView.kt`, `PdfScrollThumb.kt` | The scrolling, zooming stack of pages (touch, keys, mouse, TalkBack) and its drag handle. |
 | `PdfRenderQueue.kt` | Decides what to render next, one native call at a time, and owns the bitmaps. |

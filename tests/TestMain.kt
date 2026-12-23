@@ -1307,7 +1307,7 @@ fun main() {
         main180.contains("showCrashReport"),
         "global crash guard wired, no auto-reopen")
     val pdf180 = moduleSource("PdfView")
-    check(pdf180.contains("val count: Int = pdf.pageCount") &&
+    check(pdf180.contains("val count: Int = pdf.count") &&
         pdf180.contains("drawNote"),
         "pdf page count once at open + failed page says so")
 

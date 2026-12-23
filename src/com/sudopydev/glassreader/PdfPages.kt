@@ -4,10 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Rect
-import android.graphics.pdf.LoadParams
-import android.graphics.pdf.PdfRenderer
 import android.net.Uri
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.ErrnoException
 import android.system.Os
@@ -20,15 +17,12 @@ import java.io.IOException
  * here, the constructor included, belongs on the PDF thread.
  */
 class PdfPages(private val fd: ParcelFileDescriptor, password: String?) {
-    private val pdf: PdfRenderer =
-        if (password != null && canUnlock)
-            PdfRenderer(fd, LoadParams.Builder().setPassword(password).build())
-        else PdfRenderer(fd)
+    private val pdf = PdfEngine.open(fd, password)
 
-    val count: Int = pdf.pageCount
+    val count: Int = pdf.count
 
     /** Page size in points, null when the page is damaged or absurd. */
-    fun size(page: Int): Pair<Int, Int>? = pdf.openPage(page).use {
+    fun size(page: Int): Pair<Int, Int>? = pdf.page(page) {
         if (it.width in 1..MAX_POINTS && it.height in 1..MAX_POINTS)
             it.width to it.height else null
     }
@@ -49,9 +43,8 @@ class PdfPages(private val fd: ParcelFileDescriptor, password: String?) {
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         try {
             Canvas(bitmap).drawColor(Tokens.pageWhite)
-            pdf.openPage(page).use {
-                it.render(bitmap, if (matrix == null) null else Rect(0, 0, w, h),
-                    matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            pdf.page(page) {
+                it.draw(bitmap, if (matrix == null) null else Rect(0, 0, w, h), matrix)
             }
             return bitmap
         } catch (e: Throwable) {
@@ -60,6 +53,10 @@ class PdfPages(private val fd: ParcelFileDescriptor, password: String?) {
         }
     }
 
+    fun search(page: Int, query: String): List<List<PdfBox>> = pdf.page(page) { it.search(query) }
+
+    fun links(page: Int): List<PdfLink> = pdf.page(page) { it.links() }
+
     fun close() {
         try { pdf.close() } catch (_: Exception) { }
         try { fd.close() } catch (_: Exception) { }
@@ -67,8 +64,8 @@ class PdfPages(private val fd: ParcelFileDescriptor, password: String?) {
 
     companion object {
         private const val MAX_POINTS = 20_000
-        /** The platform takes a PDF password from Android 15 on. */
-        val canUnlock: Boolean get() = Build.VERSION.SDK_INT >= 35
+        /** Whether this phone can unlock, search, and read links. */
+        val isModern: Boolean get() = PdfEngine.isModern
     }
 }
 

@@ -17,6 +17,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.SoundEffectConstants
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.OverScroller
@@ -40,6 +41,8 @@ class PdfPagesView(private val act: MainActivity, private val name: String,
     var onWaiting: (Boolean) -> Unit = {}
     /** Movement stopped: a good moment to remember the position. */
     var onSettled: () -> Unit = {}
+    var onLink: (PdfLink) -> Unit = {}
+    var onFind: () -> Unit = {}
 
     var zoom = 1f; private set
     private var x = 0.0
@@ -73,6 +76,11 @@ class PdfPagesView(private val act: MainActivity, private val name: String,
         textSize = android.util.TypedValue.applyDimension(
             android.util.TypedValue.COMPLEX_UNIT_SP, Tokens.Type.body,
             resources.displayMetrics)
+    }
+    private val mark = Paint()
+    private val markLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Tokens.markLine; style = Paint.Style.STROKE
+        strokeWidth = act.dpF(Tokens.Space.hairline)
     }
     private val box = RectF()
     private val part = RectF()
@@ -322,9 +330,53 @@ class PdfPagesView(private val act: MainActivity, private val name: String,
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                 val p = layout.pageAt(y + e.y, zoom)
                 if (queue.hasFailed(p)) { queue.retry(p); refresh() }
+                else linkAt(p, e.x, e.y)?.let { playSoundEffect(SoundEffectConstants.CLICK); onLink(it) }
                 return true
             }
         })
+
+    /** Pixels per point of a page, as shown now. */
+    private fun perPoint(p: Int) = layout.width(p) * zoom / layout.pointsW(p)
+
+    private fun linkAt(p: Int, atX: Float, atY: Float): PdfLink? {
+        val scale = perPoint(p)
+        return PdfLink.at(queue.links(p),
+            ((atX + x - layout.left(p, zoom)) / scale).toFloat(),
+            ((atY + y - layout.top(p, zoom)) / scale).toFloat(),
+            act.dpF(Tokens.Space.xl) / scale)
+    }
+
+    /** Bring part of a page into view, a third down the screen. Stays
+     *  put when it can already be read. */
+    fun reveal(p: Int, at: PdfBox) {
+        val scale = perPoint(p)
+        val top = layout.top(p, zoom) + at.top * scale
+        val left = layout.left(p, zoom) + at.left * scale
+        val right = layout.left(p, zoom) + at.right * scale
+        val margin = act.dpF(Tokens.Space.section)
+        val sideways = if (left - margin >= x && right + margin <= x + width) x
+            else layout.clampX((left + right - width) / 2, zoom)
+        val inView = top - margin >= y && top + (at.bottom - at.top) * scale + margin <= y + height
+        if (inView) { moveTo(sideways, y); return }
+        stop()
+        val to = layout.clampY(top - height / 3.0, zoom)
+        if (abs(to - y) > height * 2) moveTo(sideways, to)
+        else { moveTo(sideways, y); glideTo(to) }
+    }
+
+    /** Follow a link inside the document. */
+    fun showLink(link: PdfLink) {
+        val p = link.page.coerceIn(0, layout.count - 1)
+        val fraction = (link.y / layout.pointsH(p)).let { if (it.isFinite()) it.coerceIn(0f, 0.99f) else 0f }
+        if (fraction == 0f) { showPage(p); return }
+        stop()
+        moveTo(x, layout.scrollFor(PdfLayout.Anchor(p, fraction), zoom) - act.dpF(Tokens.Space.section))
+    }
+
+    fun returnTo(at: PdfLayout.Anchor) {
+        stop()
+        moveTo(x, layout.scrollFor(at, zoom))
+    }
 
     @SuppressLint("ClickableViewAccessibility") // scroll actions below
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -353,6 +405,7 @@ class PdfPagesView(private val act: MainActivity, private val name: String,
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
         val line = height * LINE_STEP
+        if (code == KeyEvent.KEYCODE_F && event.isCtrlPressed) { onFind(); return true }
         when (code) {
             KeyEvent.KEYCODE_PAGE_DOWN -> screenful(1)
             KeyEvent.KEYCODE_PAGE_UP -> screenful(-1)
@@ -400,9 +453,19 @@ class PdfPagesView(private val act: MainActivity, private val name: String,
             AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
         if (canMove(-1)) info.addAction(
             AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        // Links are drawn, not views: offer them as actions of the page.
+        queue.links(page).take(MAX_LINK_ACTIONS).forEachIndexed { i, link ->
+            info.addAction(AccessibilityNodeInfo.AccessibilityAction(LINK_ACTION + i,
+                link.url?.let { Strings["openLinkTo"].format(it.take(MAX_LINK_CHARS)) }
+                    ?: Strings["linkToPage"].format(link.page + 1)))
+        }
     }
 
     override fun performAccessibilityAction(action: Int, args: Bundle?): Boolean {
+        if (action in LINK_ACTION until LINK_ACTION + MAX_LINK_ACTIONS) {
+            onLink(queue.links(page).getOrNull(action - LINK_ACTION) ?: return false)
+            return true
+        }
         val direction = when (action) {
             AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> 1
             AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> -1
@@ -428,6 +491,7 @@ class PdfPagesView(private val act: MainActivity, private val name: String,
                 if (queue.hasFailed(p)) drawNote(c)
             }
             queue.tile(p)?.let { drawTile(c, it, p) }
+            drawMarks(c, p)
             c.drawRect(box, edge)
         }
         thumb.draw(c)
@@ -442,6 +506,28 @@ class PdfPagesView(private val act: MainActivity, private val name: String,
         part.right = part.left + tile.bitmap.width / tile.scale * perX
         part.bottom = part.top + tile.bitmap.height / tile.scale * perY
         c.drawBitmap(tile.bitmap, null, part, bitmaps)
+    }
+
+    /** Search hits; the current one also has an outline, so it does not
+     *  depend on telling two colors apart. */
+    private fun drawMarks(c: Canvas, p: Int) {
+        val find = queue.find ?: return
+        val scale = perPoint(p)
+        val now = find.current
+        find.onPage(p).forEachIndexed { i, hit ->
+            val current = now?.page == p && now.index == i
+            mark.color = if (current) Tokens.markCurrent else Tokens.mark
+            for (b in hit) {
+                part.set(box.left + b.left * scale, box.top + b.top * scale,
+                    box.left + b.right * scale, box.top + b.bottom * scale)
+                c.drawRect(part, mark)
+                if (current) {
+                    // Around the word, never over its letters.
+                    part.inset(-markLine.strokeWidth, -markLine.strokeWidth)
+                    c.drawRect(part, markLine)
+                }
+            }
+        }
     }
 
     /** "This page can't be shown", on the page itself. */
@@ -474,6 +560,9 @@ class PdfPagesView(private val act: MainActivity, private val name: String,
         const val KEY_ZOOM = 1.25f
         const val WHEEL_ZOOM = 0.1f
         const val STRAIGHT = 2.5f
+        const val LINK_ACTION = 1 shl 28 // own action ids start above the platform's
+        const val MAX_LINK_ACTIONS = 12
+        const val MAX_LINK_CHARS = 60
         val INVERT = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
             -1f, 0f, 0f, 0f, 255f,
             0f, -1f, 0f, 0f, 255f,

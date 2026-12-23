@@ -24,9 +24,11 @@ fun MainActivity.buildPdfScreen(uri: Uri, name: String, pages: PdfPages,
     layout.arrange(PdfLogic.fitFromPref(prefs.getString("pdfFit", null)), 0, 0)
     val view = PdfPagesView(this, name, layout,
         PdfPagesView.Start(anchor, place.zoom, place.sideways))
+    lateinit var find: PdfFindBar
     view.queue = PdfRenderQueue(pages, layout, pdfExecutor, ui,
         crumb = { action, detail -> breadcrumb("pdf", action, detail) },
-        changed = { view.rendered() }, measured = { view.measured(it) })
+        changed = { view.rendered() }, measured = { view.measured(it) },
+        searched = { moved -> find.progress(moved) })
     // White paper unless the reader chose otherwise, in every theme.
     view.invert = PdfLogic.invertDefault(
         if (prefs.contains("pdfInvert")) prefs.getBoolean("pdfInvert", false) else null)
@@ -62,8 +64,9 @@ fun MainActivity.buildPdfScreen(uri: Uri, name: String, pages: PdfPages,
     }
 
     val hint = rotateHint()
+    val wayBack = PdfWayBack(this, view)
     fun refreshHint() {
-        val wide = view.width > 0 && !prefs.getBoolean("pdfWideHintSeen", false) &&
+        val wide = view.width > 0 && !wayBack.isShown && !prefs.getBoolean("pdfWideHintSeen", false) &&
             PdfLogic.isWideStrip(layout.pointsW(view.page), layout.pointsH(view.page),
                 view.width, view.height)
         hint.visibility = if (wide) View.VISIBLE else View.GONE
@@ -77,19 +80,42 @@ fun MainActivity.buildPdfScreen(uri: Uri, name: String, pages: PdfPages,
         if (at != savedAt) { savedAt = at; rememberPosition(uri, at.position) }
     }
 
-    val container = FrameLayout(this).apply {
+    val container = FrameLayout(this)
+    fun clearance(searching: Boolean) = container.setPadding(0,
+        topInset() + dp(Tokens.Space.xxs), 0, bottomInset() +
+            // The narrow two-row search needs one more row.
+            if (searching && SearchLayout.rows(screenWidthDp()) == 2)
+                dp(Tokens.Size.touchMin.toFloat()) + dp(Tokens.Space.md) else 0)
+    find = PdfFindBar(this, view, count) { clearance(it) }
+    view.onFind = { if (PdfPages.isModern) find.open() }
+    view.onLink = { link ->
+        val url = link.url
+        if (url != null) confirmOpenLink(url)
+        else { wayBack.offer(); hint.visibility = View.GONE; view.showLink(link) }
+    }
+    clearance(false)
+    container.apply {
         setBackgroundColor(pal.bg)
-        setPadding(0, topInset() + dp(Tokens.Space.xxs), 0, bottomInset())
         addView(view, matchParent())
         addView(loadingPill, wrapped(Gravity.CENTER))
         addView(hint, wrapped(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = dp(Tokens.Space.md) })
+        addView(wayBack.pill, wrapped(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = dp(Tokens.Space.md) })
+    }
+    val screen = FrameLayout(this).apply {
+        addView(container, matchParent())
+        addView(find.bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
+            setMargins(dp(Tokens.Space.page), 0, dp(Tokens.Space.page),
+                dp(Sizing.PILL_BOTTOM_MARGIN_DP.toFloat()))
+        })
     }
     val length = if (count == 1) Strings["pagesOne"] else Strings["pagesMany"].format(count)
     val facts = "PDF · $length · ${Strings["readOnly"]}"
     lateinit var more: FrameLayout
     more = iconButton("more", Strings["more"]) {
-        showMenu(more, pdfMenu(view, layout, count, facts) {
+        showMenu(more, pdfMenu(view, layout, count, facts, { find.open() }) {
             shareUri(uri, name, Detect.Kind.PDF)
         })
     }
@@ -99,9 +125,12 @@ fun MainActivity.buildPdfScreen(uri: Uri, name: String, pages: PdfPages,
         elevation = dpF(Tokens.Elevation.segmented)
     }
 
-    onBackAction = { showHome(); true }
-    setScreen("pdf", container, top, makeBottomBar(listOf(previous, pageLabel, next)))
+    onBackAction = { if (find.isOpen) find.close() else showHome(); true }
+    val buttons = listOfNotNull(previous, pageLabel, next,
+        if (PdfPages.isModern) bareIcon("search", Strings["find"]) { find.open() } else null)
+    setScreen("pdf", screen, top, makeBottomBar(buttons))
     screenTeardown = {
+        find.stop()
         view.release()
         // Undo any rotate-view lock when leaving the PDF.
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -138,14 +167,17 @@ private fun wrapped(gravity: Int) = FrameLayout.LayoutParams(
     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, gravity)
 
 private fun MainActivity.pdfMenu(view: PdfPagesView, layout: PdfLayout, count: Int,
-                                 facts: String, share: () -> Unit): List<MenuItem> {
+                                 facts: String, find: () -> Unit,
+                                 share: () -> Unit): List<MenuItem> {
     fun fitItem(label: String, icon: String, fit: PdfLogic.Fit) =
         MenuItem(Strings[label], icon, checked = layout.fit == fit) {
             prefs.edit().putString("pdfFit", PdfLogic.fitToPref(fit)).apply()
             view.setFit(fit)
         }
-    return listOf(
+    return listOfNotNull(
         MenuItem(facts, "book", header = true) {},
+        // Left out where the phone has no way to read a PDF's text.
+        if (PdfPages.isModern) MenuItem(Strings["searchDoc"], "search") { find() } else null,
         MenuItem(Strings["goToPage"], "book") { goToPageDialog(view, count) },
         fitItem("fitWidth", "wrap", PdfLogic.Fit.WIDTH),
         fitItem("fitPage", "fit", PdfLogic.Fit.PAGE),
@@ -214,25 +246,63 @@ private fun MainActivity.loadingPill() = floatingPill(Tokens.Space.xl).apply {
 }
 
 /** "Wide page": offers to rotate, and stays away once closed. */
-private fun MainActivity.rotateHint(): LinearLayout {
+private fun MainActivity.rotateHint(): LinearLayout = closablePill("rotate",
+    tv(Strings["widePageHint"], Tokens.Type.small, pal.text), { rotateView() }) {
+    prefs.edit().putBoolean("pdfWideHintSeen", true).apply()
+}.apply { m3Button(Strings["rotateView"]) }
+
+/** After following a link: "Back to page 3". */
+private class PdfWayBack(private val act: MainActivity, private val view: PdfPagesView) {
+    private val text = act.tv("", Tokens.Type.small, act.pal.text)
+    /** Where links were followed from, latest last. */
+    private val places = ArrayDeque<Pair<Int, PdfLayout.Anchor>>()
+    val pill: LinearLayout = act.closablePill("back", text, { goBack() }) { places.clear() }
+
+    fun offer() {
+        places.addLast(view.page to view.anchor())
+        if (places.size > MOST) places.removeFirst()
+        refresh()
+    }
+
+    private fun goBack() {
+        view.returnTo((places.removeLastOrNull() ?: return).second)
+        refresh()
+    }
+
+    private fun refresh() {
+        val page = places.lastOrNull()?.first
+        pill.visibility = if (page == null) View.GONE else View.VISIBLE
+        if (page == null) return
+        text.text = Strings["backToPage"].format(page + 1)
+        pill.m3Button(text.text.toString())
+    }
+
+    val isShown: Boolean get() = pill.visibility == View.VISIBLE
+
+    private companion object { const val MOST = 20 }
+}
+
+private fun MainActivity.closablePill(icon: String, label: View, onTap: () -> Unit,
+                                      onClose: () -> Unit): LinearLayout {
     val pill = floatingPill(Tokens.Space.md)
-    pill.addView(IconView(this, "rotate", pal.text),
-        LinearLayout.LayoutParams(dp(Tokens.Icon.small), dp(Tokens.Icon.small)))
+    pill.addView(IconView(this, icon, pal.text).apply {
+        if (icon == "back" && Strings.hebrew) rotationY = 180f
+    }, LinearLayout.LayoutParams(dp(Tokens.Icon.small), dp(Tokens.Icon.small)))
     pill.addView(space(dp(Tokens.Space.md), 1))
-    pill.addView(tv(Strings["widePageHint"], Tokens.Type.small, pal.text),
+    pill.addView(label,
         LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     val close = FrameLayout(this).apply {
         m3Button(Strings["cancel"])
         addView(IconView(context, "close", pal.text2), FrameLayout.LayoutParams(
             dp(Tokens.Icon.small), dp(Tokens.Icon.small), Gravity.CENTER))
         setOnClickListener {
-            prefs.edit().putBoolean("pdfWideHintSeen", true).apply()
+            onClose()
             pill.visibility = View.GONE
         }
     }
     pill.addView(close, LinearLayout.LayoutParams(
         dp(Tokens.Size.touchMin.toFloat()), dp(Tokens.Size.touchMin.toFloat())))
-    pill.m3Button(Strings["rotateView"])
-    pill.setOnClickListener { rotateView() }
+    pill.isClickable = true
+    pill.setOnClickListener { onTap() }
     return pill
 }

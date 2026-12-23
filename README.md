@@ -42,7 +42,8 @@ document leaves is when you tap Share yourself.
 - **PDF** — read-only, on the platform `PdfRenderer`: continuous scrolling,
   pinch and double-tap zoom that stays sharp, go-to-page, a drag handle for
   long files, fit width/page/height, invert, and reopening where you left
-  off. Password-protected files open on Android 15 and newer.
+  off. On Android 15, and on 12 to 14 with current system updates, also
+  text search, tappable links and password-protected files.
 - **Office** — DOCX, XLSX, PPTX, ODT, ODS, ODP, and RTF parsed natively
   (headings, emphasis, lists, tables, sheet tabs, slides), read-only,
   with in-document search and font zoom.
@@ -88,7 +89,8 @@ document leaves is when you tap Share yourself.
 | DOCX, XLSX, PPTX | Read-only (native parser) |
 | ODT, ODS, ODP, RTF | Read-only (native parser) |
 | DOC, XLS, PPT (legacy binary) | **Best-effort** extracted text, labeled as such in the app |
-| Encrypted/password-protected office & PDF | Detected and reported; not opened |
+| Encrypted office files | Detected and reported; not opened |
+| Password-protected PDF | Opened with its password on Android 15, or 12 to 14 with system updates |
 
 Editing is deliberately limited to plain-text formats. Office and PDF
 round-tripping done badly destroys documents, so ClearRead does not pretend

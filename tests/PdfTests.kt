@@ -73,6 +73,44 @@ fun pdfTests() {
     eq(PdfRenderPlan.evict(held, 4..5, 40), listOf(0, 9, 1, 8, 2, 7), "pdf plan: farthest go first")
     check(PdfRenderPlan.evict(held, 0..9, 10).isEmpty(), "pdf plan: visible pages always stay")
 
+    // Search: from the page being read, around the file, while it runs.
+    fun hits(n: Int) = List(n) { listOf(PdfBox(0f, it * 10f, 5f, it * 10f + 8f)) }
+    val find = PdfFind("x", 3, 6)
+    eq(find.pending(10), listOf(3, 4, 5, 0, 1, 2), "pdf find: from here, then from the top")
+    eq(find.label(), "…", "pdf find: nothing yet is not zero")
+    check(!find.add(3, hits(0)) && find.add(4, hits(2)), "pdf find: goes to the first hit")
+    eq(find.label(), "1/2…", "pdf find: more may come")
+    check(find.step(1) && find.current == PdfFind.Hit(4, 1), "pdf find: next on the page")
+    check(!find.step(1) && find.current == PdfFind.Hit(4, 1), "pdf find: next waits for the search")
+    check(!find.add(5, hits(0)) && find.add(0, hits(1)) && find.current == PdfFind.Hit(0, 0),
+        "pdf find: the wait ends at the next hit found")
+    eq(find.pending(10), listOf(1, 2), "pdf find: only pages not searched")
+    find.add(1, hits(0)); find.add(2, hits(0))
+    eq(find.label(), "1/3", "pdf find: place counted in document order")
+    check(find.step(-1) && find.current == PdfFind.Hit(4, 1), "pdf find: back wraps to the last")
+    check(find.step(1) && find.current == PdfFind.Hit(0, 0), "pdf find: next wraps to the first")
+    val lone = PdfFind("x", 1, 3)
+    lone.add(1, hits(1)); lone.step(1); lone.add(2, hits(0)); lone.add(0, hits(0))
+    check(lone.done && lone.current == PdfFind.Hit(1, 0), "pdf find: a single hit stays current")
+    val none = PdfFind("x", 0, 1).apply { add(0, hits(0)) }
+    check(none.label() == "0" && !none.step(1) && !none.step(-1), "pdf find: no hits, no steps")
+    val many = PdfFind("x", 0, 9, most = 5).apply { add(0, hits(3)); add(1, hits(9)) }
+    check(many.label() == "1/5+" && many.pending(9).isEmpty(), "pdf find: stops at the limit")
+
+    // Links: under the finger, or the nearest one close by.
+    val links = listOf(PdfLink(listOf(PdfBox(10f, 10f, 50f, 20f)), url = "https://a.example"),
+        PdfLink(listOf(PdfBox(10f, 26f, 50f, 36f), PdfBox(0f, 40f, 20f, 50f)), page = 7))
+    eq(PdfLink.at(links, 12f, 12f, 8f)?.url, "https://a.example", "pdf link: direct tap")
+    eq(PdfLink.at(links, 30f, 24f, 8f)?.page, 7, "pdf link: the nearer of two")
+    eq(PdfLink.at(links, 5f, 45f, 0f)?.page, 7, "pdf link: second line of a link")
+    check(PdfLink.at(links, 200f, 200f, 8f) == null, "pdf link: a tap elsewhere is no link")
+    val screenSrc = java.io.File("src/com/sudopydev/glassreader/PdfView.kt").readText()
+    check(screenSrc.contains("if (url != null) confirmOpenLink(url)"),
+        "pdf link: web links are confirmed and limited to safe kinds")
+    val queueSrc = java.io.File("src/com/sudopydev/glassreader/PdfRenderQueue.kt").readText()
+    check(!Regex("run\\(\"pdf search\", [^{]*query").containsMatchIn(queueSrc),
+        "pdf find: the words searched for never reach the crash marker")
+
     // 16:9 slides are not the "wide page" the rotate hint is for.
     check(!PdfLogic.isWideStrip(1600, 900, 1080, 2300), "slides are no strip")
     // A full screen region stays at screen sharpness on common phones.
