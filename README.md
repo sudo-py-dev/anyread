@@ -122,17 +122,14 @@ password (see `.gitignore`).
 
 JVM tests cover detection, charset handling, office/RTF/legacy parsing,
 Markdown, HTML sanitizing, chunking, and save/reliability logic, plus grep
-guards that keep raw colors/sizes out of the UI code. From the source
-directory:
+guards that keep raw colors/sizes out of the UI code. They need only a JDK
+and `kotlinc`:
 
 ```sh
-S=src/com/sudopydev/glassreader
-kotlinc -include-runtime -d /tmp/clearread-tests.jar \
-  $S/Detect.kt $S/Guard.kt $S/HtmlSafe.kt $S/Markdown.kt $S/Office.kt \
-  $S/Strings.kt $S/Tokens.kt $S/Chunked.kt $S/Reliability.kt \
-  $S/Crash.kt $S/PdfLogic.kt tests/TestMain.kt
-java -jar /tmp/clearread-tests.jar
+./test.sh
 ```
+
+CI runs the same tests and builds the APK on every pull request.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is organized and
 [docs/decisions/](docs/decisions/) for the reasoning behind the major
@@ -156,10 +153,14 @@ release**. In particular:
   tables), not pixel-faithful layout. Embedded media is not rendered.
 - Saving through SAF cannot atomically replace a file the way a
   temp-file-and-rename can on a normal filesystem. ClearRead writes in
-  chunks, flushes, verifies the resulting size, and keeps your edits marked
+  chunks, flushes, reads the result back, and keeps your edits marked
   dirty on any failure — but a crash mid-write can still leave a truncated
   file. Keep backups of documents you cannot lose.
 - Files over the 64 MB cap are refused rather than opened partially.
+- A sheet shows its first 2,000 rows and 64 columns; the app says so when
+  a file has more.
+- A text file with bytes that do not match its encoding opens read-and-copy
+  only: saving over it would destroy those bytes.
 
 Bug reports with the file type, Android version, and what you expected vs.
 saw are very welcome.

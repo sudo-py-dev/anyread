@@ -1885,6 +1885,9 @@ fun main() {
     auditOfficeTests()
     auditTextTests()
     auditSecurityTests()
+    auditUiRuleTests()
+    auditOfficeViewerTests()
+    auditEditorTests()
 
     println("checks=$checks failures=$failures")
 

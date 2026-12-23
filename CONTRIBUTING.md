@@ -26,16 +26,13 @@ You need JDK 17, Android SDK platform 35 + build-tools 35.0.0, and
 
 Signing uses your own keystore outside the repo — never commit a keystore
 or password. Run the JVM tests before submitting; add tests for new
-detection/parsing/save-policy logic. From the source directory:
+detection/parsing/save-policy logic. They need only a JDK and `kotlinc`:
 
 ```sh
-S=src/com/sudopydev/glassreader
-kotlinc -include-runtime -d /tmp/clearread-tests.jar \
-  $S/Detect.kt $S/Guard.kt $S/HtmlSafe.kt $S/Markdown.kt $S/Office.kt \
-  $S/Strings.kt $S/Tokens.kt $S/Chunked.kt $S/Reliability.kt \
-  $S/Crash.kt $S/PdfLogic.kt tests/TestMain.kt
-java -jar /tmp/clearread-tests.jar
+./test.sh
 ```
+
+CI runs the same tests and builds the APK on every pull request.
 
 ## Ground rules
 
@@ -52,6 +49,9 @@ java -jar /tmp/clearread-tests.jar
   in the UI and the docs. Don't claim device testing you didn't do — say
   what you verified and how (JVM tests, previews, device + Android
   version).
+- **One job per file.** Grow a screen by adding a part next to it, not by
+  growing its function; the tests cap files at 900 lines. A new
+  Android-free file goes into the list in `test.sh`.
 - Keep changes surgical and in the existing style: flat package, screens
   as functions, pure logic free of Android APIs where practical.
 
