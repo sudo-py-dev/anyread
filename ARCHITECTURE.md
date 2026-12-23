@@ -5,56 +5,96 @@ AndroidX, no third-party dependencies, no Gradle. The build is a shell
 script driving `aapt2` → `kotlinc` → `d8` → `zipalign` → `apksigner`
 directly. Min SDK 26, target SDK 35, package `com.sudopydev.anyread`.
 
-The codebase is deliberately flat: one package, small files, each with one
-job. A screen that outgrows a function becomes a class with its parts in
-neighbouring files (see the editor). Pure logic (detection, parsing, sanitizing, save policy)
-is kept free of Android APIs where practical so it runs under plain JVM
-tests.
+The codebase is one package of small files, each with one job, sorted into
+a folder per area. The folders only organize files: every file declares
+`package com.sudopydev.anyread`, so moving one needs no import changes. A
+screen that outgrows a function becomes a class with its parts in
+neighbouring files (see the editor). Pure logic (detection, parsing,
+sanitizing, save policy) is kept free of Android APIs where practical so it
+runs under plain JVM tests.
 
 ## Source map
 
-All sources live in `src/com/sudopydev/anyread/`:
+All sources live in `src/com/sudopydev/anyread/`, one folder per area:
+
+### `app/`: The activity, navigation, and opening files
 
 | File | Role |
 |---|---|
 | `MainActivity.kt` | The single activity: lifecycle, settings state, executors, rebuild on configuration change, activity results. |
 | `Navigation.kt`, `ScreenState.kt`, `Recents.kt` | Swapping screens, saving and restoring them, the recents list. |
 | `Intents.kt`, `FileOpener.kt` | Incoming and outgoing intents, and the detect-then-open pipeline. |
-| `Overlays.kt` | The one host for menus and dialogs: scrim, focus, keyboard, back, scrolling when space is short. |
-| `Components.kt`, `Surface.kt`, `GroupedList.kt`, `OptionGlyphs.kt` | Shared UI parts: bars, pills, buttons, search, grouped rows and switches, icons. |
-| `WindowInsets.kt`, `Keyboard.kt`, `Accessibility.kt` | System bars and cutouts, keyboard, roles and headings for screen readers. |
-| `CrashGuard.kt`, `CrashScreen.kt`, `Crash.kt` | Local crash capture, its screen, and the report format (pure). |
+
+### `home/`: Home, settings, support pages
+
+| File | Role |
+|---|---|
 | `Home.kt`, `HomeSelection.kt` | Home screen: recents, search, open/new; picking several recents to remove. |
 | `Settings.kt`, `SettingsPickers.kt`, `SupportPages.kt` | Settings, its choice pages, and the in-app support pages. |
+
+### `editor/`: Text editor, Markdown and HTML preview
+
+| File | Role |
+|---|---|
 | `Editor.kt` | The editor screen: layout, menu, leaving, snapshot. Connects the parts below. |
 | `EditorDocument.kt` | What is open, without views: decoding, encoding, dirty state, what may be saved over. |
 | `EditorArea.kt`, `TextMarker.kt` | Text view, line-number gutter, wrap, content direction; the cursor and selection markers. |
 | `EditorHistory.kt`, `EditorStream.kt` | Change tracking and undo/redo; appending the parts of a big file. |
 | `EditorSave.kt`, `EditorFind.kt`, `EditorPreview.kt`, `EditorTint.kt` | Guarded saving, find, plain/preview switching, syntax tint. |
-| `Segmented.kt` | The switch used for Plain/Preview and for the sheets of a workbook. |
 | `Preview.kt` | Markdown preview and the hardened WebView for HTML/SVG. |
+| `Markdown.kt` | Markdown parser/renderer model (blocks and inline runs). Pure logic, linear-time inline parsing. |
+| `HtmlSafe.kt` | HTML sanitizer: strips scripts, handlers, `javascript:` URLs, iframes/objects/forms, meta-refresh; injects CSP. Pure logic. |
+
+### `pdf/`: PDF viewer
+
+| File | Role |
+|---|---|
 | `PdfOpen.kt`, `PdfPages.kt` | Opening a PDF (password, streamed files) and what can be asked of an open one. |
 | `PdfEngine.kt` | The only code that touches the platform renderers: `PdfRenderer`, and `PdfRendererPreV` on updated Android 12 to 14. |
 | `PdfFindBar.kt`, `PdfFind.kt` | Search in a PDF: the bar, and the order, stepping and count of matches plus link hit-testing (pure). |
 | `PdfView.kt` | The PDF screen: bars, menu, go to page, hints, saved state. |
-| `PdfPagesView.kt`, `ScrollThumb.kt` | The scrolling, zooming stack of pages (touch, keys, mouse, TalkBack), and the drag handle it shares with sheets. |
+| `PdfPagesView.kt` | The scrolling, zooming stack of pages (touch, keys, mouse, TalkBack). |
 | `PdfRenderQueue.kt` | Decides what to render next, one native call at a time, and owns the bitmaps. |
 | `PdfLayout.kt`, `PdfLogic.kt` | Page positions, reading place, zoom, sharp-region and memory rules. Pure logic. |
+
+### `office/`: Documents and spreadsheets
+
+| File | Role |
+|---|---|
 | `OfficeView.kt` | Read-only office screen: search, zoom, and its two bodies (flowing document, sheets). |
 | `OfficeTables.kt` | Aligned tables inside flowing text. |
 | `SheetView.kt`, `SheetNodes.kt` | A sheet drawn as a grid: headings that stay, frozen panes, touch, keys, and cells for TalkBack. |
 | `SheetLayout.kt`, `SheetLook.kt`, `SheetFormat.kt` | Cell sizes and positions; alignment, bold, merges and panes; Excel number and date formats. Pure logic. |
 | `OfficeLogic.kt` | How a document is cut into lazily shown pieces, searched, and measured. Pure logic. |
 | `Office.kt` | Native parsers for DOCX/XLSX/PPTX/ODT/ODS/ODP/RTF and best-effort legacy DOC/XLS/PPT text extraction. Pure logic, JVM-tested. |
+
+### `files/`: Detection, loading and save rules shared by the screens
+
+| File | Role |
+|---|---|
 | `Detect.kt` | File-type and charset detection: metadata, magic bytes, ZIP subtype, BOM/charset sniffing (UTF-8/16/32, windows-1255). Pure logic. |
-| `Markdown.kt` | Markdown parser/renderer model (blocks and inline runs). Pure logic, linear-time inline parsing. |
-| `HtmlSafe.kt` | HTML sanitizer: strips scripts, handlers, `javascript:` URLs, iframes/objects/forms, meta-refresh; injects CSP. Pure logic. |
 | `Chunked.kt` | Chunked/streaming load policy for large text files (parts, caps, coalesced appends). |
 | `Guard.kt` | Guards: binary-content detection, placeholder/autofill guard, external-change check, restore and share policy. |
 | `Reliability.kt` | Save integrity: save gate (one write in flight, queue), dirty fingerprinting, strict encoding, write verification, undo bounds. |
+
+### `ui/`: Shared UI parts, design tokens, strings
+
+| File | Role |
+|---|---|
+| `Overlays.kt` | The one host for menus and dialogs: scrim, focus, keyboard, back, scrolling when space is short. |
+| `Components.kt`, `Surface.kt`, `GroupedList.kt`, `OptionGlyphs.kt` | Shared UI parts: bars, pills, buttons, search, grouped rows and switches, icons. |
+| `WindowInsets.kt`, `Keyboard.kt`, `Accessibility.kt` | System bars and cutouts, keyboard, roles and headings for screen readers. |
+| `Segmented.kt` | The switch used for Plain/Preview and for the sheets of a workbook. |
+| `ScrollThumb.kt` | The drag handle for long content, shared by PDFs and sheets. |
 | `Surface.kt` | Surface UI primitives: floating bars/pills, backdrop blur, icons (drawn Material-style paths), press/spring motion. |
 | `Tokens.kt` | The single design-token source: colors, spacing, radius, type, icon/component sizes, alpha, motion. Grep tests ban raw hex/dp/durations elsewhere. |
 | `Strings.kt` | Localized strings (English/Hebrew) and UI-direction handling. |
+
+### `crash/`: Crash capture and reports
+
+| File | Role |
+|---|---|
+| `CrashGuard.kt`, `CrashScreen.kt`, `Crash.kt` | Local crash capture, its screen, and the report format (pure). |
 
 Supporting pieces: `AndroidManifest.xml` (intent filters by MIME type and
 extension; **zero permissions**), `res/` (launcher icon, base strings and

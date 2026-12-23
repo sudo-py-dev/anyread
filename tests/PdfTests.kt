@@ -104,10 +104,10 @@ fun pdfTests() {
     eq(PdfLink.at(links, 30f, 24f, 8f)?.page, 7, "pdf link: the nearer of two")
     eq(PdfLink.at(links, 5f, 45f, 0f)?.page, 7, "pdf link: second line of a link")
     check(PdfLink.at(links, 200f, 200f, 8f) == null, "pdf link: a tap elsewhere is no link")
-    val screenSrc = java.io.File("src/com/sudopydev/anyread/PdfView.kt").readText()
+    val screenSrc = source("PdfView")
     check(screenSrc.contains("if (url != null) confirmOpenLink(url)"),
         "pdf link: web links are confirmed and limited to safe kinds")
-    val queueSrc = java.io.File("src/com/sudopydev/anyread/PdfRenderQueue.kt").readText()
+    val queueSrc = source("PdfRenderQueue")
     check(!Regex("run\\(\"pdf search\", [^{]*query").containsMatchIn(queueSrc),
         "pdf find: the words searched for never reach the crash marker")
 
@@ -117,11 +117,11 @@ fun pdfTests() {
     val full = PdfLogic.tileRegion(595, 842, 1080, 1528, 1080, 2100, 3f, -900f, -900f)
     check(full != null && full.second > 0.99f * 3 * 1080 / 595, "zoomed text at full sharpness")
 
-    val guard = java.io.File("src/com/sudopydev/anyread/CrashGuard.kt").readText()
+    val guard = source("CrashGuard")
     check(guard.contains("if (stopped) return"),
         "background work after a clean stop leaves no crash marker")
-    val open = java.io.File("src/com/sudopydev/anyread/PdfOpen.kt").readText()
-    val screen = java.io.File("src/com/sudopydev/anyread/PdfView.kt").readText()
+    val open = source("PdfOpen")
+    val screen = source("PdfView")
     check(!open.contains("prefs") && !screen.contains("putString(\"password") &&
         !open.contains("breadcrumb(\"pdf\", \"open pdf\", password"),
         "pdf password never stored or logged")

@@ -1,6 +1,17 @@
 package com.sudopydev.anyread
 
-private const val SRC = "src/com/sudopydev/anyread"
+/** Every Kotlin source of the app by file name, in whichever folder it lives. */
+private val SOURCES: Map<String, java.io.File> =
+    java.io.File("src").walkTopDown().filter { it.extension == "kt" }.toList()
+        .also { files ->
+            val twice = files.groupBy { it.name }.filterValues { it.size > 1 }.keys
+            check(twice.isEmpty()) { "source files that exist twice: $twice" }
+        }
+        .associateBy { it.nameWithoutExtension }
+
+fun allSources(): Collection<java.io.File> = SOURCES.values
+
+fun source(name: String): String = SOURCES.getValue(name).readText()
 
 /** A module's source, all of its files together, so a source check keeps
  *  guarding its rule wherever inside the module the code lives. */
@@ -17,6 +28,4 @@ private val MODULES = mapOf(
         "PdfRenderQueue", "ScrollThumb", "PdfLayout", "PdfLogic"))
 
 fun moduleSource(module: String): String =
-    MODULES.getValue(module).joinToString("\n") {
-        java.io.File("$SRC/$it.kt").readText()
-    }
+    MODULES.getValue(module).joinToString("\n") { source(it) }

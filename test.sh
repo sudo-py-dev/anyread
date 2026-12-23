@@ -9,9 +9,13 @@ JAVA="${JAVA_HOME:+$JAVA_HOME/bin/}java"
 command -v "$KOTLINC" >/dev/null || { echo "kotlinc not found (set KOTLINC)" >&2; exit 1; }
 
 # Files free of Android APIs. A file added here must stay that way.
-LOGIC=(Detect Guard HtmlSafe Markdown Office OfficeLogic Strings Tokens
-       Chunked Reliability Crash PdfLogic PdfLayout PdfFind
-       SheetFormat SheetLook SheetLayout)
+LOGIC=(crash/Crash
+       editor/HtmlSafe editor/Markdown
+       files/Chunked files/Detect files/Guard files/Reliability
+       office/Office office/OfficeLogic
+       office/SheetFormat office/SheetLayout office/SheetLook
+       pdf/PdfFind pdf/PdfLayout pdf/PdfLogic
+       ui/Strings ui/Tokens)
 SOURCES=()
 for name in "${LOGIC[@]}"; do SOURCES+=("src/com/sudopydev/anyread/$name.kt"); done
 

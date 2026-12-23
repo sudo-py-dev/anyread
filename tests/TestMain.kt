@@ -346,7 +346,7 @@ fun main() {
     check(editorSrc.contains("baseline - edit.scrollY") ||
         editorSrc.contains("getLineBounds(visual, rect) - edit.scrollY"),
         "gutter baseline scroll-corrected")
-    val surfaceSrc = java.io.File("src/com/sudopydev/anyread/Tokens.kt").readText()
+    val surfaceSrc = source("Tokens")
     for (hex in listOf("0xFF1E1E1E", "0xFF2C2C2E", "0xFF343436", "0xFF4B4B4D",
         "0xFF98989C", "0xFF66656A", "0xFF5C5C5E", "0xFF9A999E", "0xFFA09FA4"))
         check(surfaceSrc.contains(hex), "sampled grey in palette: " + hex)
@@ -404,14 +404,13 @@ fun main() {
         "dark style + language persisted prefs")
     check(surfaceSrc.contains("blackBg") && surfaceSrc.contains("0xFF000000"),
         "palette true-black variant")
-    val stringsSrc = java.io.File("src/com/sudopydev/anyread/Strings.kt").readText()
+    val stringsSrc = source("Strings")
     check(stringsSrc.contains("Version 0.0.1") && stringsSrc.contains("גרסה 0.0.1"),
         "version string 0.0.1 both languages")
     check(stringsSrc.contains("\"appearance\" to \"מראה\""), "appearance hebrew string")
 
 // v1.4.1 tokens: single source, no magic values elsewhere.
-    val srcDir = java.io.File("src/com/sudopydev/anyread")
-    val allSrc = srcDir.listFiles()!!.filter { it.name.endsWith(".kt") }
+    val allSrc = allSources()
     val hexRe = Regex("0x[0-9A-Fa-f]{6,}")
     val dpRe = Regex("\\bdpF?\\(\\s*[0-9]")
     val durRe = Regex("(setDuration|duration\\s*=)\\s*\\(?\\s*[0-9]")
@@ -582,7 +581,7 @@ fun main() {
     check(home150.contains("\"plus\""), "E5 one + action button")
     check(!home150.contains("surfacePill(Strings[\"open\"]"), "E5 two home pills removed")
     check(main150.contains("Tokens.Radius.menu"), "E6 large rounded menu card")
-    val surface150 = java.io.File("src/com/sudopydev/anyread/Surface.kt").readText()
+    val surface150 = source("Surface")
     check(surface150.contains("Path.FillType.WINDING"), "E4 icon fill winding (no fragments)")
     check(!surface150.contains("fillType = Path.FillType.EVEN_ODD"), "E4 no even-odd fill")
 
@@ -635,9 +634,9 @@ fun main() {
     check(Strings.parityOk(), "HE/EN string key parity")
     check(editor150.contains("TEXT_ALIGNMENT_GRAVITY"),
         "editor per-paragraph alignment")
-    val preview151 = java.io.File("src/com/sudopydev/anyread/Preview.kt").readText()
+    val preview151 = source("Preview")
     check(preview151.contains("\\u2066"), "code/link LTR isolate in MD preview")
-    val html151 = java.io.File("src/com/sudopydev/anyread/HtmlSafe.kt").readText()
+    val html151 = source("HtmlSafe")
     check(html151.contains("unicode-bidi:plaintext"),
         "HTML per-block first-strong direction")
     check(office150.contains("IME_ACTION_SEARCH"), "office search Enter = next")
@@ -672,7 +671,7 @@ fun main() {
     check(editor150.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
         "editor no autofill insertion")
     check(main150.contains("fun MainActivity.circleBg()"), "one circle token helper")
-    val surface152 = java.io.File("src/com/sudopydev/anyread/Surface.kt").readText()
+    val surface152 = source("Surface")
     check(surface152.contains("setColor(pal.surface)") &&
         surface152.contains("pal.searchStroke"),
         "pill flat sampled token fill+stroke, no gradient variant")
@@ -735,11 +734,11 @@ fun main() {
         "scroll viewport clips between bars, text never behind buttons")
     check(main153.contains("Title lives BETWEEN"),
         "title padded between top circles")
-    val preview153 = java.io.File("src/com/sudopydev/anyread/Preview.kt").readText()
+    val preview153 = source("Preview")
     check(!preview153.contains("topInset() + act.dp(Tokens.Size.findOffset)"),
         "MD preview no double top offset")
 
-    val surface153 = java.io.File("src/com/sudopydev/anyread/Surface.kt").readText()
+    val surface153 = source("Surface")
     check(surface153.contains("Path.FillType.EVEN_ODD") &&
         surface153.contains("name == \"settings\""),
         "gear even-odd center hole, winding elsewhere")
@@ -927,7 +926,7 @@ fun main() {
     val editor160 = moduleSource("Editor")
     val pdf160 = moduleSource("PdfView")
     val officeView160 = moduleSource("OfficeView")
-    val surface160 = java.io.File("src/com/sudopydev/anyread/Surface.kt").readText()
+    val surface160 = source("Surface")
     val manifest160 = java.io.File("AndroidManifest.xml").readText()
     check(main160.contains("onSaveInstanceState") &&
         main160.contains("restoreState(restored)"), "instance state restore, no intent replay")
@@ -1017,15 +1016,18 @@ fun main() {
         .contains(">AnyRead<"), "app_name AnyRead")
     check(java.io.File("res/values-iw/strings.xml").readText()
         .contains(">AnyRead<"), "app_name HE AnyRead")
-    val userVisible = (java.io.File("src/com/sudopydev/anyread")
-        .listFiles()!!.filter { it.name.endsWith(".kt") } +
-        java.io.File("res").walkTopDown().filter { it.isFile && it.extension == "xml" })
+    val projectText = (allSources() +
+        java.io.File("res").walkTopDown().filter { it.isFile && it.extension == "xml" } +
+        java.io.File(".github").walkTopDown().filter { it.isFile } +
+        java.io.File("docs").walkTopDown().filter { it.isFile } +
+        listOf("AndroidManifest.xml", "build.sh", "test.sh", "README.md",
+            "ARCHITECTURE.md", "CONTRIBUTING.md").map { java.io.File(it) })
         .joinToString("\n") { it.readText() }
     val oldNames = listOf("cle" + "arread", "gla" + "ssreader",
         "gla" + "ss-reader", "cle" + "ar read", "gla" + "ss reader",
         "gla" + "ss")
-    check(oldNames.none { userVisible.lowercase().contains(it) },
-        "no old-name remnant in src/res")
+    check(oldNames.none { projectText.lowercase().contains(it) },
+        "no old-name remnant in the project")
     check(java.io.File("build.sh").readText().contains("APP_NAME=\"AnyRead\"") &&
         java.io.File("build.sh").readText().contains("VERSION_NAME=\"0.0.1\""),
         "build.sh AnyRead 0.0.1")
@@ -1438,8 +1440,7 @@ fun main() {
         main191.contains("shareReport(report)") &&
         main191.contains("clearReports"),
         "real crash actions wired (no example report)")
-    val surface191 = java.io.File(
-        "src/com/sudopydev/anyread/Surface.kt").readText()
+    val surface191 = source("Surface")
     check(surface191.contains("\"shield\" to \"M12 1L3 5v6"),
         "shield icon material path")
 
@@ -1498,8 +1499,7 @@ fun main() {
     val pdf110 = moduleSource("PdfView")
     check(!pdf110.contains("io.execute"),
         "pdf no shared-pool renderer access")
-    val queue110 = java.io.File(
-        "src/com/sudopydev/anyread/PdfRenderQueue.kt").readText()
+    val queue110 = source("PdfRenderQueue")
     check(queue110.contains("if (closed || running) return") &&
         queue110.split("worker.execute").size - 1 == 2,
         "pdf one native call at a time")
@@ -1667,10 +1667,8 @@ fun main() {
     // ---- v1.10.2: no example report; timed-out write race;
     //      >4M reorder; Settings Support section ----
     // Example/sample crash report completely gone (user).
-    val crash1102 = java.io.File(
-        "src/com/sudopydev/anyread/Crash.kt").readText()
-    val strings1102 = java.io.File(
-        "src/com/sudopydev/anyread/Strings.kt").readText()
+    val crash1102 = source("Crash")
+    val strings1102 = source("Strings")
     val main1102 = moduleSource("MainActivity")
     check(!crash1102.contains("sampleReport") &&
         !strings1102.contains("previewSample") &&
@@ -1845,8 +1843,7 @@ fun main() {
         Strings["changelogBody"].contains("0.0.1"),
         "1102 support strings HE present")
     Strings.hebrew = wasHe1102
-    val surface1102 = java.io.File(
-        "src/com/sudopydev/anyread/Surface.kt").readText()
+    val surface1102 = source("Surface")
     check(surface1102.contains("\"external\" to \"M9 5v2h6.59") &&
         surface1102.contains("\"external\")) scaleX = -1f"),
         "1102 external arrow icon + RTL mirror")

@@ -8,7 +8,7 @@ no third-party dependencies, no Gradle. It opens text, code, Markdown, HTML,
 PDF, and office documents, detects what a file really is even when it is
 misnamed, and never touches the network.
 
-- Package: `com.sudopydev.anyread` (new package; installs beside the old app, data not carried)
+- Package: `com.sudopydev.anyread`
 - Min SDK 26, target SDK 35
 - Fully offline · **zero permissions** (not even `INTERNET`)
 - English and Hebrew, full RTL

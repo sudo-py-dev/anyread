@@ -133,7 +133,6 @@ object Tokens {
         const val dialogPadTop = 30f
         const val scrollThumbWidth = 28f // drawn; the touch area is touchMin
         const val scrollThumbHeight = 44f
-        const val pillPadH = 26f
     }
 
     object Elevation {
@@ -166,7 +165,6 @@ object Tokens {
         const val swipeRemoveDp = 110f
         const val swipeFadeDp = 220f
         const val zoomMs = 260L
-        const val scrollMs = 320
         const val thumbLingerMs = 1400L
         const val settleMs = 140L // still this long: sharpen what is shown
         const val spinnerDelayMs = 300L // faster loads show no spinner
@@ -233,7 +231,6 @@ class Palette(val dark: Boolean, val blackBg: Boolean = false) {
     val scrimMenu = 0x33000000
     val scrimDialog = 0x66000000
     val onDanger = 0xFFFFFFFF.toInt()
-    val shadow = if (dark) 0x40000000 else 0x14000000
     // M3 pressed/focused state layer (10% of on-surface)
     val stateLayer = if (dark) 0x1AFFFFFF else 0x1A000000
     // Search pill sampled from user screenshot: fill #2C2C2E (=surface),

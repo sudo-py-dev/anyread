@@ -62,7 +62,7 @@ jobs:
           trap 'rm -rf "$KEY_DIR"' EXIT
           if [ -n "$KEYSTORE_BASE64" ]; then
             (umask 077; mkdir "$KEY_DIR"
-              base64 --decode <<< "$KEYSTORE_BASE64" > "$KEY_DIR/clearread.keystore"
+              base64 --decode <<< "$KEYSTORE_BASE64" > "$KEY_DIR/anyread.keystore"
               printf '%s\n' "$KEYSTORE_PASSWORD" > "$KEY_DIR/keystore-password.txt")
           else
             # build.sh makes a key, and it is gone after this step.
@@ -73,7 +73,7 @@ jobs:
 
       - name: Check the APK
         run: |
-          apk="out/ClearRead-v$VERSION.apk"
+          apk="out/AnyRead-v$VERSION.apk"
           tools="$ANDROID_HOME/build-tools/35.0.0"
           permissions="$("$tools/aapt2" dump permissions "$apk")"
           if grep -q "uses-permission" <<< "$permissions"; then
@@ -81,7 +81,7 @@ jobs:
           fi
           certificate="$("$tools/apksigner" verify --print-certs "$apk" | grep "SHA-256")"
           {
-            echo "### ClearRead $VERSION"
+            echo "### AnyRead $VERSION"
             echo "Signing certificate and APK checksum:"
             echo '```'; echo "$certificate"; sha256sum "$apk"; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
@@ -91,7 +91,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRAFT: ${{ inputs.draft }}
         run: |
-          gh release create "v$VERSION" "out/ClearRead-v$VERSION.apk" \
+          gh release create "v$VERSION" "out/AnyRead-v$VERSION.apk" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "ClearRead $VERSION" --notes-file "docs/releases/$VERSION.md" \
+            --title "AnyRead $VERSION" --notes-file "docs/releases/$VERSION.md" \
             --draft="$DRAFT"

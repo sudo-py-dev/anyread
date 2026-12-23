@@ -215,6 +215,6 @@ fun auditEditorTests() {
         "editor: a file with undecodable bytes is copy-only")
     check(moduleSource("MainActivity").contains("awaitingSaveAs || pendingSaveAs != null"),
         "save as: an open picker survives process death")
-    for (file in java.io.File("src/com/sudopydev/anyread").listFiles()!!)
+    for (file in allSources())
         check(file.readLines().size <= 900, "modularity: ${file.name} stays under 900 lines")
 }

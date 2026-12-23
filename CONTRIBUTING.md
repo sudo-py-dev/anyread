@@ -52,8 +52,9 @@ CI runs the same tests and builds the APK on every pull request.
 - **One job per file.** Grow a screen by adding a part next to it, not by
   growing its function; the tests cap files at 900 lines. A new
   Android-free file goes into the list in `test.sh`.
-- Keep changes surgical and in the existing style: flat package, screens
-  as functions, pure logic free of Android APIs where practical.
+- Keep changes surgical and in the existing style: one package, files in the
+  folder of their area, screens as functions, pure logic free of Android
+  APIs where practical.
 
 ## Reporting bugs
 

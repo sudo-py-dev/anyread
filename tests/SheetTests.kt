@@ -97,9 +97,9 @@ fun sheetTests() {
     SheetLayout.measure(big, SheetLook(), m, { t, _ -> t.length.toFloat() }, { _, _, _ -> 2 })
     check((System.nanoTime() - start) / 1_000_000 < 1500, "layout: big sheet is quick")
 
-    val view = java.io.File("src/com/sudopydev/anyread/SheetView.kt").readText()
+    val view = source("SheetView")
     check(view.contains("SheetNodes(this"), "sheet: cells are there for TalkBack")
-    val switch = java.io.File("src/com/sudopydev/anyread/Segmented.kt").readText()
+    val switch = source("Segmented")
     check(switch.contains("to.left - from.first"),
         "switch: fill follows laid-out cells, so it is right in Hebrew")
 }
