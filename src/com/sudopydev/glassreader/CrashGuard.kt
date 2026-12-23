@@ -9,8 +9,12 @@ fun MainActivity.appVersionName(): String = try {
 } catch (e: Exception) { "unknown" }
 
 fun MainActivity.appVersionCode(): Long = try {
+    val info = packageManager.getPackageInfo(packageName, 0)
+    // longVersionCode is Android 9+; without the check opening Settings
+    // crashed on 8.0 and 8.1.
     @Suppress("DEPRECATION")
-    packageManager.getPackageInfo(packageName, 0).longVersionCode
+    if (Build.VERSION.SDK_INT >= 28) info.longVersionCode
+    else info.versionCode.toLong()
 } catch (e: Exception) { 0L }
 
 fun MainActivity.crashInfo(error: Throwable): CrashReport.Info =

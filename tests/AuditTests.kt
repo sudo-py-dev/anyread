@@ -157,6 +157,9 @@ fun auditUiRuleTests() {
     for (change in listOf("orientation", "screenSize", "uiMode", "fontScale", "density", "locale"))
         check(Regex("configChanges=\"[^\"]*\\b$change\\b").containsMatchIn(manifest),
             "manifest: $change handled without losing the open document")
+    check(moduleSource("MainActivity").contains(
+        "if (Build.VERSION.SDK_INT >= 28) info.longVersionCode"),
+        "android 8: opening Settings must not need an Android 9 call")
     check(!manifest.contains("uses-permission"), "manifest: zero permissions")
 }
 
