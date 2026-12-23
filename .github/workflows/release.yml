@@ -37,15 +37,14 @@ jobs:
       - name: Check that this can be released
         env:
           GH_TOKEN: ${{ github.token }}
-          HAS_KEY: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' && secrets.SIGNING_PASSWORD != '' }}
+          HALF_A_KEY: ${{ (secrets.SIGNING_KEYSTORE_BASE64 != '') != (secrets.SIGNING_PASSWORD != '') }}
         run: |
           stop() { echo "::error::$1"; exit 1; }
           [ "$GITHUB_REF" = "refs/heads/main" ] || stop "Releases are made from main only."
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "Write the version like 0.0.1."
           grep -qxF "VERSION_NAME=\"$VERSION\"" build.sh || stop "build.sh holds a different version."
           [ -s "docs/releases/$VERSION.md" ] || stop "docs/releases/$VERSION.md is missing."
-          # Without this, build.sh would make a new key and sign with it.
-          [ "$HAS_KEY" = "true" ] || stop "Save the signing secrets first, see docs/releases/README.md."
+          [ "$HALF_A_KEY" = "false" ] || stop "Only one of the two signing secrets is saved."
           tags="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[].ref')"
           ! grep -qxF "refs/tags/v$VERSION" <<< "$tags" || stop "v$VERSION is already released."
 
@@ -61,9 +60,14 @@ jobs:
         run: |
           export KEY_DIR="$RUNNER_TEMP/signing"
           trap 'rm -rf "$KEY_DIR"' EXIT
-          (umask 077; mkdir "$KEY_DIR"
-            base64 --decode <<< "$KEYSTORE_BASE64" > "$KEY_DIR/clearread.keystore"
-            printf '%s\n' "$KEYSTORE_PASSWORD" > "$KEY_DIR/keystore-password.txt")
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            (umask 077; mkdir "$KEY_DIR"
+              base64 --decode <<< "$KEYSTORE_BASE64" > "$KEY_DIR/clearread.keystore"
+              printf '%s\n' "$KEYSTORE_PASSWORD" > "$KEY_DIR/keystore-password.txt")
+          else
+            # build.sh makes a key, and it is gone after this step.
+            echo "::warning::No saved key: signed with a one-time key. The next version will not install over this one."
+          fi
           unset KEYSTORE_BASE64 KEYSTORE_PASSWORD
           ./build.sh
 
@@ -78,7 +82,7 @@ jobs:
           certificate="$("$tools/apksigner" verify --print-certs "$apk" | grep "SHA-256")"
           {
             echo "### ClearRead $VERSION"
-            echo "Signed with (must be the same for every release):"
+            echo "Signing certificate and APK checksum:"
             echo '```'; echo "$certificate"; sha256sum "$apk"; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

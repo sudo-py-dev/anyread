@@ -3,10 +3,15 @@
 One file here per version holds its release notes. The Release workflow
 tests, builds and signs the APK from `main`, then publishes it.
 
-## Once: save the signing key
+## Optional: save a signing key
 
-Every update must be signed with the same key, or phones refuse it. Use
-the key of any ClearRead you have already shared. If there is none,
+Without a saved key, each release is signed with a key made for that run
+and thrown away. It installs normally, but the next version will not
+install over it: people have to uninstall first, which clears the app's
+recents and settings.
+
+To let versions install over each other, save one key and use it for
+every release from then on. Use the key of any ClearRead you have already shared. If there is none,
 `./build.sh` makes one in `~/.clearread-signing`. Keep a backup of that
 folder: GitHub never shows a saved secret again.
 
@@ -27,7 +32,7 @@ give write access only to people you trust with it.
 2. Add `docs/releases/<version>.md`.
 3. On GitHub, open Actions, Release, Run workflow, and type the version.
    Tick the draft box to look it over before others can see it.
-4. Compare the signing certificate in the run's summary with the last
-   release. It must be the same.
+4. With a saved key, compare the signing certificate in the run's summary
+   with the last release. It must be the same.
 
 A version that is already released is refused, never replaced.
