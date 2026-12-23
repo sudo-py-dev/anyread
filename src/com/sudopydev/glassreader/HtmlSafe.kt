@@ -19,20 +19,20 @@ object HtmlSafe {
         "default-src 'none'; style-src 'unsafe-inline'; img-src data:; " +
         "font-src data:; media-src data:; base-uri 'none'; form-action 'none'"
 
-    private val activeTags = listOf(
+    /** Removed together with their content. */
+    private val activeTags = setOf(
         "script", "iframe", "object", "embed", "form", "frame", "frameset",
-        "applet", "base", "link", "noscript", "template", "slot", "portal"
-    )
-    private val voidActive = listOf(
+        "applet", "base", "link", "noscript", "template", "slot", "portal",
         "input", "button", "select", "textarea", "keygen", "source", "track"
     )
+    private val mediaTags = setOf("audio", "video")
 
+    /** Stripping one tag can splice a new one together
+     *  (`<scr<script></script>ipt>`): repeat until stable, bounded. */
+    private const val MAX_STRIP_PASSES = 8
 
     // Precompiled once: sanitize runs per preview render.
     private val META_RE = Regex("<meta\\b[^>]*>", RegexOption.IGNORE_CASE)
-    private val MEDIA_RE = Regex(
-        "<(audio|video)\\b([^>]*)>.*?</\\1\\s*>",
-        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val IMG_RE = Regex("<img\\b([^>]*)>", RegexOption.IGNORE_CASE)
     private val SVG_IMAGE_RE = Regex("<image\\b[^>]*>", RegexOption.IGNORE_CASE)
     private val ATTR_RE = Regex(
@@ -46,49 +46,101 @@ object HtmlSafe {
         "url\\(\\s*(?!data:)['\"]?[^)]*\\)", RegexOption.IGNORE_CASE)
     private val IMPORT_RE = Regex("@import[^;]+;", RegexOption.IGNORE_CASE)
     private val EXPR_RE = Regex("expression\\s*\\([^)]*\\)", RegexOption.IGNORE_CASE)
+    private val DOCTYPE_RE = Regex("^\\s*<!doctype", RegexOption.IGNORE_CASE)
     private val HTML_TAG_RE = Regex("<html\\b", RegexOption.IGNORE_CASE)
-    private val HEAD_TAG_RE = Regex("<head\\b[^>]*>", RegexOption.IGNORE_CASE)
-    private val HTML_OPEN_RE = Regex("<html\\b[^>]*>", RegexOption.IGNORE_CASE)
-    private val BODY_RE = Regex("<body[^>]*>(.*)</body>",
-        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    private val ACTIVE_RES = activeTags.map { tag ->
-        Triple(
-            Regex("<$tag\\b[^>]*>.*?</$tag\\s*>",
-                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)),
-            Regex("<$tag\\b[^>]*/>", RegexOption.IGNORE_CASE),
-            Regex("</?$tag\\b[^>]*>", RegexOption.IGNORE_CASE))
-    }
-    private val VOID_RES = voidActive.map { tag ->
-        Regex("<$tag\\b[^>]*>(?:.*?</$tag\\s*>)?",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+
+    /**
+     * Replace every element named in [names] (tag + content up to its
+     * first closing tag, or the lone tag when it is never closed) with
+     * [replacement]. One forward scan with a remembered closing-tag
+     * position per name, so a file of unclosed tags stays linear.
+     */
+    private fun replaceElements(
+        html: String, names: Set<String>,
+        replacement: (attrs: String, whole: String) -> String
+    ): String {
+        val out = StringBuilder(html.length)
+        val closers = HashMap<String, Int>()
+        fun closerAfter(name: String, from: Int): Int {
+            val known = closers[name]
+            if (known != null && (known < 0 || known >= from)) return known
+            return html.indexOf("</$name", from, ignoreCase = true)
+                .also { closers[name] = it }
+        }
+        var i = 0
+        while (i < html.length) {
+            val open = html.indexOf('<', i)
+            if (open < 0) { out.append(html, i, html.length); break }
+            out.append(html, i, open)
+            val closing = html.startsWith("/", open + 1)
+            val nameStart = if (closing) open + 2 else open + 1
+            var nameEnd = nameStart
+            while (nameEnd < html.length && nameEnd - nameStart <= MAX_NAME &&
+                html[nameEnd].isLetterOrDigit()) nameEnd++
+            val name = html.substring(nameStart, nameEnd).lowercase()
+            if (name !in names) { out.append('<'); i = open + 1; continue }
+            val tagEnd = html.indexOf('>', nameEnd)
+            if (tagEnd < 0) { out.append("&lt;"); i = open + 1; continue }
+            val close = if (closing || html[tagEnd - 1] == '/') -1
+                else closerAfter(name, tagEnd + 1)
+            val closeEnd = if (close < 0) -1 else html.indexOf('>', close)
+            val end = if (closeEnd < 0) tagEnd + 1 else closeEnd + 1
+            out.append(replacement(html.substring(nameEnd, tagEnd),
+                html.substring(open, end)))
+            i = end
+        }
+        return out.toString()
     }
 
+    private const val MAX_NAME = 16
+
     fun sanitize(input: String, darkReader: Boolean = false): Result {
+        val clean = clean(input)
+        // Our head (CSP included) always comes FIRST, never injected at
+        // the document's own <head>: that tag may only exist inside a
+        // comment or string, which would leave the page without a CSP.
+        // The parser folds the document's later <html>/<head> into ours.
+        val fragment = !HTML_TAG_RE.containsMatchIn(clean.html)
+        val doctype = if (fragment || DOCTYPE_RE.containsMatchIn(input))
+            "<!DOCTYPE html>" else ""
+        val body = if (fragment) "<body>${clean.html}</body></html>" else clean.html
+        return Result("$doctype<html><head>${headFor(darkReader)}</head>$body",
+            clean.blocked)
+    }
+
+    private fun headFor(darkReader: Boolean): String =
+        "<meta charset=\"utf-8\">" +
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"$CSP\">" +
+            "<style>html{-webkit-text-size-adjust:100%}body{margin:0}" +
+            "p,div,li,td,th,h1,h2,h3,h4,h5,h6,blockquote{unicode-bidi:plaintext}" +
+            "pre,code{direction:ltr;unicode-bidi:isolate;text-align:left}" +
+            "img,video,table{max-width:100%}pre{overflow-x:auto}" +
+            (if (darkReader)
+                "html{filter:invert(1) hue-rotate(180deg);background:#fff}" +
+                "img,video,svg{filter:invert(1) hue-rotate(180deg)}"
+             else "") +
+            "</style>"
+
+    /** Active content, remote references and handlers removed. */
+    private fun clean(input: String): Result {
         var blocked = 0
         var html = input
 
-        // 1. Active container elements, with their content.
-        for ((re, selfClose, lone) in ACTIVE_RES) {
-            blocked += re.findAll(html).count()
-            html = re.replace(html, "")
-            blocked += selfClose.findAll(html).count()
-            html = selfClose.replace(html, "")
-            blocked += lone.findAll(html).count()
-            html = lone.replace(html, "")
-        }
-        // 2. Form controls / media sources (void or paired).
-        for (re in VOID_RES) {
-            blocked += re.findAll(html).count()
-            html = re.replace(html, "")
+        // 1-2. Active containers, form controls, media sources.
+        for (pass in 1..MAX_STRIP_PASSES) {
+            val before = html
+            html = replaceElements(html, activeTags) { _, _ -> blocked++; "" }
+            if (html == before) break
         }
         // 3. All meta (refresh/charset/viewport we re-inject our own) + title kept.
         blocked += META_RE.findAll(html).count()
         html = META_RE.replace(html, "")
 
         // 4. Audio/video: keep element shell only if src is data:, else drop.
-        html = MEDIA_RE.replace(html) { m ->
-            val src = attrValue(m.groupValues[2], "src")
-            if (src != null && src.trim().lowercase().startsWith("data:")) m.value
+        html = replaceElements(html, mediaTags) { attrs, whole ->
+            val src = attrValue(attrs, "src")
+            if (src != null && src.trim().lowercase().startsWith("data:")) whole
             else { blocked++; placeholder("media") }
         }
 
@@ -132,35 +184,12 @@ object HtmlSafe {
         blocked += EXPR_RE.findAll(html).count()
         html = EXPR_RE.replace(html, "")
 
-        // 7. Wrap fragments, inject CSP + viewport (+ optional dark reader).
-        val head = "<meta charset=\"utf-8\">" +
-            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-            "<meta http-equiv=\"Content-Security-Policy\" content=\"$CSP\">" +
-            "<style>html{-webkit-text-size-adjust:100%}body{margin:0}" +
-            "p,div,li,td,th,h1,h2,h3,h4,h5,h6,blockquote{unicode-bidi:plaintext}" +
-            "pre,code{direction:ltr;unicode-bidi:isolate;text-align:left}" +
-            "img,video,table{max-width:100%}pre{overflow-x:auto}" +
-            (if (darkReader)
-                "html{filter:invert(1) hue-rotate(180deg);background:#fff}" +
-                "img,video,svg{filter:invert(1) hue-rotate(180deg)}"
-             else "") +
-            "</style>"
-        val hasHtml = HTML_TAG_RE.containsMatchIn(html)
-        val hasHead = HEAD_TAG_RE.containsMatchIn(html)
-        val out = when {
-            hasHtml && hasHead ->
-                HEAD_TAG_RE.replace(html) { it.value + head }
-            hasHtml ->
-                HTML_OPEN_RE.replace(html) { it.value + "<head>$head</head>" }
-            else -> "<!DOCTYPE html><html><head>$head</head><body>$html</body></html>"
-        }
-        return Result(out, blocked)
+        return Result(html, blocked)
     }
 
     /** Wrap an SVG document as a safe HTML page (script etc. stripped). */
     fun sanitizeSvg(input: String, darkReader: Boolean = false): Result {
-        val inner = sanitize(input, darkReader)
-        val body = BODY_RE.find(inner.html)?.groupValues?.get(1) ?: inner.html
+        val inner = clean(input)
         val page = "<!DOCTYPE html><html><head>" +
             "<meta charset=\"utf-8\">" +
             "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
@@ -168,7 +197,7 @@ object HtmlSafe {
             "<style>body{margin:0;display:flex;align-items:center;justify-content:center;" +
             "min-height:100vh}svg{max-width:100vw;max-height:100vh;width:auto;height:auto}" +
             (if (darkReader) "html{filter:invert(1) hue-rotate(180deg);background:#fff}" else "") +
-            "</style></head><body>$body</body></html>"
+            "</style></head><body>${inner.html}</body></html>"
         return Result(page, inner.blocked)
     }
 

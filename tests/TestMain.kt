@@ -1890,6 +1890,10 @@ fun main() {
         glass1102.contains("\"external\")) scaleX = -1f"),
         "1102 external arrow icon + RTL mirror")
 
+    auditOfficeTests()
+    auditTextTests()
+    auditSecurityTests()
+
     println("checks=$checks failures=$failures")
 
     if (failures > 0) kotlin.system.exitProcess(1)

@@ -88,21 +88,31 @@ object Office {
 
     // ---------- XML helpers (namespace-agnostic, regex based) ----------
 
+    /** Attributes of an element that HAS content. The last character
+     *  can't be '/', so a self-closing sibling (`<c r="A1" s="1"/>`,
+     *  `<w:p/>`, `<row/>`) is never read as an opening tag that
+     *  swallows the element after it. */
+    private const val OPEN_ATTRS = "(?:\\s(?:[^>]*[^/>])?)?"
+
+    private fun codePoint(code: Int?): String =
+        if (code != null && Character.isValidCodePoint(code) && code != 0)
+            String(Character.toChars(code)) else ""
+
     fun xmlUnescape(s: String): String {
         if (!s.contains('&')) return s
         var out = s.replace("&lt;", "<").replace("&gt;", ">")
             .replace("&quot;", "\"").replace("&apos;", "'")
         out = HEX_ENTITY.replace(out) {
-            it.groupValues[1].toIntOrNull(16)?.let { c -> String(Character.toChars(c)) } ?: ""
+            codePoint(it.groupValues[1].toIntOrNull(16))
         }
         out = DEC_ENTITY.replace(out) {
-            it.groupValues[1].toIntOrNull()?.let { c -> String(Character.toChars(c)) } ?: ""
+            codePoint(it.groupValues[1].toIntOrNull())
         }
         return out.replace("&amp;", "&")
     }
 
     private fun tagText(xml: String, local: String): List<String> =
-        Regex("<(?:\\w+:)?$local(?:\\s[^>]*)?>(.*?)</(?:\\w+:)?$local>", RegexOption.DOT_MATCHES_ALL)
+        Regex("<(?:\\w+:)?$local$OPEN_ATTRS>(.*?)</(?:\\w+:)?$local>", RegexOption.DOT_MATCHES_ALL)
             .findAll(xml).map { xmlUnescape(stripTags(it.groupValues[1])) }.toList()
 
     private val HEX_ENTITY = Regex("&#x([0-9a-fA-F]+);")
@@ -111,7 +121,7 @@ object Office {
     fun stripTags(s: String): String = s.replace(TAG_RE, "")
 
     private fun attr(tag: String, local: String): String? =
-        Regex("(?:\\w+:)?$local\\s*=\\s*\"([^\"]*)\"").find(tag)?.groupValues?.get(1)?.let { xmlUnescape(it) }
+        Regex("(?:^|\\s)(?:\\w+:)?$local\\s*=\\s*\"([^\"]*)\"").find(tag)?.groupValues?.get(1)?.let { xmlUnescape(it) }
 
     // ---------- DOCX ----------
 
@@ -128,7 +138,7 @@ object Office {
     private fun parseWordBody(xml: String, cancelled: () -> Boolean = { false }): List<Block> {
         val blocks = ArrayList<Block>()
         // Walk top-level paragraphs and tables in document order
-        val token = Regex("<(?:\\w+:)?(p|tbl)(?:\\s[^>]*)?>(.*?)</(?:\\w+:)?\\1>", RegexOption.DOT_MATCHES_ALL)
+        val token = Regex("<(?:\\w+:)?(p|tbl)$OPEN_ATTRS>(.*?)</(?:\\w+:)?\\1>", RegexOption.DOT_MATCHES_ALL)
         var consumedUntil = 0
         for (m in token.findAll(xml)) {
             if (blocks.size >= OfficeCaps.MAX_BLOCKS) break
@@ -136,9 +146,9 @@ object Office {
             if (m.range.first < consumedUntil) continue // nested p inside tbl
             consumedUntil = m.range.last + 1
             if (m.groupValues[1] == "tbl") {
-                val rows = Regex("<(?:\\w+:)?tr(?:\\s[^>]*)?>(.*?)</(?:\\w+:)?tr>", RegexOption.DOT_MATCHES_ALL)
+                val rows = Regex("<(?:\\w+:)?tr$OPEN_ATTRS>(.*?)</(?:\\w+:)?tr>", RegexOption.DOT_MATCHES_ALL)
                     .findAll(m.groupValues[2]).take(OfficeCaps.MAX_ROWS).map { row ->
-                        Regex("<(?:\\w+:)?tc(?:\\s[^>]*)?>(.*?)</(?:\\w+:)?tc>", RegexOption.DOT_MATCHES_ALL)
+                        Regex("<(?:\\w+:)?tc$OPEN_ATTRS>(.*?)</(?:\\w+:)?tc>", RegexOption.DOT_MATCHES_ALL)
                             .findAll(row.groupValues[1]).take(OfficeCaps.MAX_COLS).map { cell ->
                                 tagText(cell.groupValues[1], "t").joinToString("")
                             }.toList()
@@ -166,7 +176,7 @@ object Office {
 
     private fun parseRuns(pXml: String): List<Run> {
         val runs = ArrayList<Run>()
-        val runRe = Regex("<(?:\\w+:)?r(?:\\s[^>]*)?>(.*?)</(?:\\w+:)?r>", RegexOption.DOT_MATCHES_ALL)
+        val runRe = Regex("<(?:\\w+:)?r$OPEN_ATTRS>(.*?)</(?:\\w+:)?r>", RegexOption.DOT_MATCHES_ALL)
         for (m in runRe.findAll(pXml)) {
             val inner = m.groupValues[1]
             val bold = Regex("<(?:\\w+:)?b(?:\\s|/|>)").containsMatchIn(inner) &&
@@ -174,7 +184,7 @@ object Office {
             val italic = Regex("<(?:\\w+:)?i(?:\\s|/|>)").containsMatchIn(inner) &&
                 !Regex("<(?:\\w+:)?i[^>]*(?:\\w+:)?val\\s*=\\s*\"(?:false|0)\"").containsMatchIn(inner)
             val sb = StringBuilder()
-            val partRe = Regex("<(?:\\w+:)?(t|tab|br|cr)(?:\\s[^>]*)?(?:/>|>(.*?)</(?:\\w+:)?\\1>)", RegexOption.DOT_MATCHES_ALL)
+            val partRe = Regex("<(?:\\w+:)?(t|tab|br|cr)$OPEN_ATTRS(?:/>|>(.*?)</(?:\\w+:)?\\1>)", RegexOption.DOT_MATCHES_ALL)
             for (p in partRe.findAll(inner)) {
                 when (p.groupValues[1]) {
                     "t" -> sb.append(xmlUnescape(p.groupValues[2]))
@@ -195,7 +205,7 @@ object Office {
     fun parseXlsxParts(parts: Map<String, ByteArray>,
                        cancelled: () -> Boolean = { false }): Doc {
         val shared = parts["xl/sharedStrings.xml"]?.toString(Charsets.UTF_8)?.let { xml ->
-            Regex("<(?:\\w+:)?si(?:\\s[^>]*)?>(.*?)</(?:\\w+:)?si>", RegexOption.DOT_MATCHES_ALL)
+            Regex("<(?:\\w+:)?si$OPEN_ATTRS>(.*?)</(?:\\w+:)?si>", RegexOption.DOT_MATCHES_ALL)
                 .findAll(xml).take(OfficeCaps.MAX_SHARED_STRINGS)
                 .map { tagText(it.groupValues[1], "t").joinToString("").take(OfficeCaps.MAX_CELL_CHARS) }.toList()
         } ?: emptyList()
@@ -249,14 +259,21 @@ object Office {
     private fun parseSheetRows(xml: String, shared: List<String>,
                                cancelled: () -> Boolean = { false }): List<List<String>> {
         val rows = ArrayList<List<String>>()
-        val rowRe = Regex("<(?:\\w+:)?row(?:\\s[^>]*)?>(.*?)</(?:\\w+:)?row>", RegexOption.DOT_MATCHES_ALL)
-        val cellRe = Regex("<(?:\\w+:)?c\\s([^>]*)>(.*?)</(?:\\w+:)?c>|<(?:\\w+:)?c\\s([^>]*)/>", RegexOption.DOT_MATCHES_ALL)
+        val rowRe = Regex("<(?:\\w+:)?row($OPEN_ATTRS)>(.*?)</(?:\\w+:)?row>", RegexOption.DOT_MATCHES_ALL)
+        val cellRe = Regex("<(?:\\w+:)?c\\s([^>]*[^/>])>(.*?)</(?:\\w+:)?c>|<(?:\\w+:)?c\\s([^>]*)/>", RegexOption.DOT_MATCHES_ALL)
         for (rowM in rowRe.findAll(xml)) {
             if (cancelled()) throw InterruptedException()
+            if (rows.size >= OfficeCaps.MAX_ROWS) break
+            // Rows are sparse: r="5" after r="2" means 3 and 4 are blank.
+            val rowNumber = attr("<row${rowM.groupValues[1]}>", "r")?.toIntOrNull()
+            if (rowNumber != null) {
+                if (rowNumber > OfficeCaps.MAX_ROWS) break
+                while (rows.size < rowNumber - 1) rows.add(emptyList())
+            }
             val cells = sortedMapOf<Int, String>()
             var nextCol = 0
             var cellCount = 0
-            for (cellM in cellRe.findAll(rowM.groupValues[1])) {
+            for (cellM in cellRe.findAll(rowM.groupValues[2])) {
                 if (++cellCount > OfficeCaps.MAX_COLS) break
                 val attrs = cellM.groupValues[1].ifEmpty { cellM.groupValues[3] }
                 val inner = cellM.groupValues[2]
@@ -278,17 +295,20 @@ object Office {
             if (cells.isEmpty()) { rows.add(emptyList()); continue }
             val max = cells.keys.max()
             rows.add((0..max).map { cells[it] ?: "" })
-            if (rows.size >= OfficeCaps.MAX_ROWS) break
         }
         while (rows.isNotEmpty() && rows.last().all { it.isBlank() }) rows.removeAt(rows.size - 1)
         return rows
     }
 
-    private fun formatNumber(v: String?): String {
+    /** Excel stores raw doubles: 1E20 must not lose its exponent's
+     *  zero, and 0.1+0.2 noise is rounded to Excel's 15 digits. */
+    fun formatNumber(v: String?): String {
         if (v.isNullOrBlank()) return ""
-        val d = v.toDoubleOrNull() ?: return v
-        return if (d == d.toLong().toDouble() && kotlin.math.abs(d) < 1e15) d.toLong().toString()
-        else d.toString().trimEnd('0').trimEnd('.')
+        val number = v.trim().toBigDecimalOrNull() ?: return v
+        val rounded = number.round(java.math.MathContext(15)).stripTrailingZeros()
+        if (rounded.signum() == 0) return "0"
+        val magnitude = rounded.precision() - rounded.scale()
+        return if (magnitude in -8..21) rounded.toPlainString() else rounded.toString()
     }
 
     // ---------- PPTX ----------
@@ -305,7 +325,7 @@ object Office {
         val slides = slidePaths.take(OfficeCaps.MAX_SLIDES).mapIndexed { i, path ->
             if (cancelled()) throw InterruptedException()
             val xml = parts[path]!!.toString(Charsets.UTF_8)
-            val paras = Regex("<(?:\\w+:)?p(?:\\s[^>]*)?>(.*?)</(?:\\w+:)?p>", RegexOption.DOT_MATCHES_ALL)
+            val paras = Regex("<(?:\\w+:)?p$OPEN_ATTRS>(.*?)</(?:\\w+:)?p>", RegexOption.DOT_MATCHES_ALL)
                 .findAll(xml).map { tagText(it.groupValues[1], "t").joinToString("") }
                 .filter { it.isNotBlank() }.take(500).toList()
             Slide(i + 1, paras.firstOrNull() ?: "Slide ${i + 1}", paras.drop(1))
@@ -342,7 +362,7 @@ object Office {
     private fun parseOdt(xml: String, cancelled: () -> Boolean = { false }): List<Block> {
         val blocks = ArrayList<Block>()
         val token = Regex(
-            "<text:(h|p)(?:\\s([^>]*))?>(.*?)</text:\\1>|<table:table(?:\\s[^>]*)?>(.*?)</table:table>",
+            "<text:(h|p)(?:\\s([^>]*[^/>])?)?>(.*?)</text:\\1>|<table:table$OPEN_ATTRS>(.*?)</table:table>",
             RegexOption.DOT_MATCHES_ALL)
         var consumed = 0
         for (m in token.findAll(xml)) {
@@ -351,10 +371,10 @@ object Office {
             if (m.range.first < consumed) continue
             consumed = m.range.last + 1
             if (m.groupValues[4].isNotEmpty() || m.value.startsWith("<table")) {
-                val rows = Regex("<table:table-row(?:\\s[^>]*)?>(.*?)</table:table-row>", RegexOption.DOT_MATCHES_ALL)
-                    .findAll(m.groupValues[4]).map { row ->
-                        Regex("<table:table-cell(?:\\s[^>]*)?>(.*?)</table:table-cell>", RegexOption.DOT_MATCHES_ALL)
-                            .findAll(row.groupValues[1]).map { odfText(it.groupValues[1]).trim() }.toList()
+                val rows = Regex("<table:table-row$OPEN_ATTRS>(.*?)</table:table-row>", RegexOption.DOT_MATCHES_ALL)
+                    .findAll(m.groupValues[4]).take(OfficeCaps.MAX_ROWS).map { row ->
+                        Regex("<table:(?:covered-)?table-cell$OPEN_ATTRS(?:/>|>(.*?)</table:(?:covered-)?table-cell>)", RegexOption.DOT_MATCHES_ALL)
+                            .findAll(row.groupValues[1]).take(OfficeCaps.MAX_COLS).map { odfText(it.groupValues[1]).trim() }.toList()
                     }.toList()
                 if (rows.isNotEmpty()) blocks.add(Table(rows))
             } else {
@@ -372,17 +392,17 @@ object Office {
 
     private fun parseOds(xml: String, cancelled: () -> Boolean = { false }): List<Sheet> {
         val sheets = ArrayList<Sheet>()
-        val tableRe = Regex("<table:table\\s([^>]*)>(.*?)</table:table>", RegexOption.DOT_MATCHES_ALL)
+        val tableRe = Regex("<table:table\\s([^>]*[^/>])>(.*?)</table:table>", RegexOption.DOT_MATCHES_ALL)
         for (m in tableRe.findAll(xml)) {
             if (sheets.size >= OfficeCaps.MAX_SHEETS) break
             if (cancelled()) throw InterruptedException()
             val name = attr("<t ${m.groupValues[1]}>", "name") ?: "Sheet ${sheets.size + 1}"
             val rows = ArrayList<List<String>>()
-            for (rowM in Regex("<table:table-row(?:\\s[^>]*)?>(.*?)</table:table-row>", RegexOption.DOT_MATCHES_ALL)
+            for (rowM in Regex("<table:table-row($OPEN_ATTRS)(?:/>|>(.*?)</table:table-row>)", RegexOption.DOT_MATCHES_ALL)
                 .findAll(m.groupValues[2])) {
                 val cells = ArrayList<String>()
-                for (cellM in Regex("<table:(?:table-cell|covered-table-cell)(\\s[^>]*)?(?:/>|>(.*?)</table:(?:table-cell|covered-table-cell)>)",
-                    RegexOption.DOT_MATCHES_ALL).findAll(rowM.groupValues[1])) {
+                for (cellM in Regex("<table:(?:table-cell|covered-table-cell)($OPEN_ATTRS)(?:/>|>(.*?)</table:(?:table-cell|covered-table-cell)>)",
+                    RegexOption.DOT_MATCHES_ALL).findAll(rowM.groupValues[2])) {
                     val repeat = attr("<c ${cellM.groupValues[1]}>", "number-columns-repeated")
                         ?.toIntOrNull()?.coerceIn(1, 64) ?: 1
                     val value = odfText(cellM.groupValues[2]).trim()
@@ -392,7 +412,10 @@ object Office {
                     if (cells.size >= OfficeCaps.MAX_COLS) break
                 }
                 while (cells.isNotEmpty() && cells.last().isBlank()) cells.removeAt(cells.size - 1)
-                rows.add(cells)
+                // Repeated (usually blank) rows keep their place.
+                val rowRepeat = attr("<r${rowM.groupValues[1]}>", "number-rows-repeated")
+                    ?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                repeat(minOf(rowRepeat, OfficeCaps.MAX_ROWS - rows.size)) { rows.add(cells) }
                 if (rows.size >= OfficeCaps.MAX_ROWS) break
             }
             while (rows.isNotEmpty() && rows.last().isEmpty()) rows.removeAt(rows.size - 1)
@@ -403,14 +426,14 @@ object Office {
     }
 
     private fun parseOdp(xml: String, cancelled: () -> Boolean = { false }): List<Slide> {
-        val pages = Regex("<draw:page(?:\\s[^>]*)?>(.*?)</draw:page>", RegexOption.DOT_MATCHES_ALL)
+        val pages = Regex("<draw:page$OPEN_ATTRS>(.*?)</draw:page>", RegexOption.DOT_MATCHES_ALL)
             .findAll(xml).toList()
         if (pages.isEmpty()) return listOf(Slide(1, "Presentation",
-            Regex("<text:p(?:\\s[^>]*)?>(.*?)</text:p>", RegexOption.DOT_MATCHES_ALL)
+            Regex("<text:p$OPEN_ATTRS>(.*?)</text:p>", RegexOption.DOT_MATCHES_ALL)
                 .findAll(xml).map { odfText(it.groupValues[1]) }.filter { it.isNotBlank() }.toList()))
         if (cancelled()) throw InterruptedException()
         return pages.take(OfficeCaps.MAX_SLIDES).mapIndexed { i, page ->
-            val lines = Regex("<text:(?:p|h)(?:\\s[^>]*)?>(.*?)</text:(?:p|h)>", RegexOption.DOT_MATCHES_ALL)
+            val lines = Regex("<text:(?:p|h)$OPEN_ATTRS>(.*?)</text:(?:p|h)>", RegexOption.DOT_MATCHES_ALL)
                 .findAll(page.groupValues[1]).map { odfText(it.groupValues[1]) }
                 .filter { it.isNotBlank() }.toList()
             Slide(i + 1, lines.firstOrNull() ?: "Slide ${i + 1}", lines.drop(1))
