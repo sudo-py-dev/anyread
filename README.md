@@ -4,8 +4,9 @@
   <p><strong>Open almost any document on Android, offline and with zero permissions.</strong></p>
   <p>Free and open source. Reads PDF, Office, Markdown and HTML files, and edits text and code.<br>For Android 8.0 and newer, in English and Hebrew.</p>
 
-[Website](https://sudopydev.vercel.app/tool/anyread) · [Features](#features) · [Formats](#formats) · [Privacy](#privacy) · [Building](#building) · [Known limits](#status-and-honest-limits)
+[**Download AnyRead**](https://github.com/sudo-py-dev/anyread/releases/latest) · [Website](https://sudopydev.vercel.app/tool/anyread) · [Features](#features) · [Formats](#formats) · [Privacy](#privacy) · [Building](#building) · [Known limits](#status-and-honest-limits)
 
+[![Latest release](https://img.shields.io/github/v/release/sudo-py-dev/anyread?color=e0a03c)](https://github.com/sudo-py-dev/anyread/releases/latest)
 [![CI](https://github.com/sudo-py-dev/anyread/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sudo-py-dev/anyread/actions/workflows/ci.yml)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84)](#building)
 [![Permissions: none](https://img.shields.io/badge/permissions-none-3584e4)](#privacy)
