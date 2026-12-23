@@ -255,7 +255,7 @@ fun main() {
     // --- v1.3.1 blank-editor regression ---
     // Root cause was applyWrap() detaching editorRow on first open.
     val editorSrc = try {
-        java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
+        moduleSource("Editor")
     } catch (e: Exception) { "" }
     check(editorSrc.isNotEmpty(), "editor source readable for regression grep")
     check(!editorSrc.contains("removeView(editorRow)"),
@@ -350,12 +350,12 @@ fun main() {
     for (hex in listOf("0xFF1E1E1E", "0xFF2C2C2E", "0xFF343436", "0xFF4B4B4D",
         "0xFF98989C", "0xFF66656A", "0xFF5C5C5E", "0xFF9A999E", "0xFFA09FA4"))
         check(glassSrc.contains(hex), "sampled grey in palette: " + hex)
-    val homeSrc = java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+    val homeSrc = moduleSource("Home")
     check(homeSrc.contains("kindIcon"), "home file-type icons")
     check(!homeSrc.contains("else -> \"grid\""), "txt icon is not grid")
     check(homeSrc.contains("searchRecents"), "search recents >8")
     check(homeSrc.contains("\"plus\""), "one + button opens Open/New menu")
-    val mainSrc = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val mainSrc = moduleSource("MainActivity")
     check(mainSrc.contains("keyboardGeneration"), "pending keyboard cannot re-open")
     check(mainSrc.contains("navInsetPx"), "real nav inset anchors pill")
     // Regression greps: gutter side from content, exact baseline API.
@@ -471,7 +471,7 @@ fun main() {
         FileIcons.iconFor(Detect.Kind.HTML) != FileIcons.iconFor(Detect.Kind.DOCX) &&
         FileIcons.iconFor(Detect.Kind.CSV) != FileIcons.iconFor(Detect.Kind.XLSX),
         "json/html/csv icons distinct from txt/docx/xlsx")
-    val home150 = java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+    val home150 = moduleSource("Home")
     check(!home150.contains("chevR\")") || home150.contains("showSettings"),
         "home rows: no chevron icon in recents")
     check(!home150.contains("Radius.tile"), "home rows: no tile behind icon")
@@ -555,12 +555,12 @@ fun main() {
     check(FindEngine.findAll(bigTxt, "zzz-not-present").isEmpty(), "find no match")
 
     // ---- v1.5.0: no whole-file read on open path for chunked text ----
-    val main150 = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main150 = moduleSource("MainActivity")
     check(main150.contains("streamText"), "chunked stream path exists")
     check(main150.contains("recentsCache"), "recents cached in memory")
     check(main150.contains("Icons.prewarm"), "icons prewarmed off UI")
     check(main150.contains("showLoadProgress"), "big file progress shown")
-    val editor150 = java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
+    val editor150 = moduleSource("Editor")
     check(editor150.contains("pending.onAppend"), "editor appends streamed parts")
     check(editor150.contains("LoadPolicy.TINT_MAX_CHARS"), "tint bounded window")
     check(editor150.contains("FIND_ASYNC_CHARS"), "find async for big text")
@@ -573,9 +573,9 @@ fun main() {
     // ---- v1.5.0 E: save/search/menu/+ /icon fill ----
     check(!editor150.contains("saveCircle"), "E1 no save circle in pill")
     check(editor150.contains("MenuItem(Strings[\"save\"]"), "E1 save in overflow menu")
-    check(main150.contains("fun searchPillRow"), "E2 clean search pill component")
+    check(main150.contains("fun MainActivity.searchPillRow"), "E2 clean search pill component")
     check(main150.contains("pal.searchStroke"), "E2/E3 sampled search stroke token")
-    check(main150.contains("fun searchModeBar"), "E2 search mode single line")
+    check(main150.contains("fun MainActivity.searchModeBar"), "E2 search mode single line")
     check(editor150.contains("searchModeBar(findInput, findCount"), "E2 editor search one line")
     check(office150.contains("searchModeBar(findInput, findCount"), "E2 office search one line")
     check(home150.contains("searchPillRow(input)"), "E2 recents search clean")
@@ -675,7 +675,7 @@ fun main() {
         "new file empty: loading placeholder never content")
     check(editor150.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
         "editor no autofill insertion")
-    check(main150.contains("fun circleBg()"), "one circle token helper")
+    check(main150.contains("fun MainActivity.circleBg()"), "one circle token helper")
     val glass152 = java.io.File("src/com/sudopydev/glassreader/Glass.kt").readText()
     check(glass152.contains("setColor(pal.surface)") &&
         glass152.contains("pal.searchStroke"),
@@ -708,7 +708,7 @@ fun main() {
         "normal insert not stripped")
     check(!PlaceholderGuard.isPlaceholder("Loading file… and more"),
         "placeholder only as sole content")
-    val editor153 = java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
+    val editor153 = moduleSource("Editor")
     check(!editor153.contains("loadingFile"),
         "no loading string anywhere in editor")
     check(editor153.contains("PlaceholderGuard.shouldStrip"),
@@ -722,7 +722,7 @@ fun main() {
         "dirty only vs baseline fingerprint")
     check(!editor153.contains("text = \"0%\""),
         "no canned 0% chip anywhere in editor (v1.7.0)")
-    val main153 = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main153 = moduleSource("MainActivity")
     check(main153.contains("captureKeyboardTarget") &&
         main153.contains("restoreKeyboard(keyboardTarget)"),
         "dialog/menu keyboard capture+restore")
@@ -731,7 +731,7 @@ fun main() {
     check(main153.contains("restore = false"),
         "action choice does not restore keyboard")
 
-    val home153 = java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+    val home153 = moduleSource("Home")
     check(!home153.contains("\"folder\""), "open file icon document not folder")
 
     check(main153.contains("clipToPadding = true"),
@@ -925,8 +925,8 @@ fun main() {
         "md inline link text")
 
     // ---- v1.6.0 grep guards (wiring) ----
-    val main160 = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
-    val editor160 = java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
+    val main160 = moduleSource("MainActivity")
+    val editor160 = moduleSource("Editor")
     val pdf160 = java.io.File("src/com/sudopydev/glassreader/PdfView.kt").readText()
     val officeView160 = java.io.File("src/com/sudopydev/glassreader/OfficeView.kt").readText()
     val glass160 = java.io.File("src/com/sudopydev/glassreader/Glass.kt").readText()
@@ -1035,7 +1035,7 @@ fun main() {
     check(java.io.File("build.sh").readText().contains("APP_NAME=\"ClearRead\"") &&
         java.io.File("build.sh").readText().contains("VERSION_NAME=\"1.10.2\""),
         "build.sh ClearRead 1.10.2")
-    check(java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+    check(moduleSource("Home")
         .contains("Strings[\"app\"]"), "home/settings title from app string")
     // Icon: adaptive fg/bg/monochrome + legacy mipmaps all densities
     val fg170 = java.io.File("res/drawable/ic_launcher_foreground.xml").readText()
@@ -1090,8 +1090,8 @@ fun main() {
     eq(PlaceholderGuard.sanitizeInitial(false, "notes.txt", "50%"), "50%",
         "opened file sole 50% kept verbatim")
     // Wiring: chip absent without stream, labels hardened, restore clean
-    val editor170 = java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
-    val main170 = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val editor170 = moduleSource("Editor")
+    val main170 = moduleSource("MainActivity")
     check(editor170.contains("if (pending != null) container.addView(loadingNote"),
         "percent chip not in hierarchy for new file")
     check(editor170.contains("pending.percent()") &&
@@ -1159,7 +1159,7 @@ fun main() {
     } catch (e: StrictEncode.UnmappableException) { unmappable1255 = true }
     check(unmappable1255, "emoji into windows-1255 strict error")
     // Wiring: Settings subpage only, never three-dots
-    val home170 = java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+    val home170 = moduleSource("Home")
     check(home170.contains("fun MainActivity.showEncoding()"),
         "encoding settings subpage")
     check(home170.contains("navRow(Strings[\"encoding\"]"),
@@ -1242,8 +1242,7 @@ fun main() {
     }
     eq(sizeFallbackOk, WriteVerify.Result.OK, "size fallback OK without read-back")
     // Wiring: editor verifies by read-back with retries
-    val editor171 = java.io.File(
-        "src/com/sudopydev/glassreader/Editor.kt").readText()
+    val editor171 = moduleSource("Editor")
     check(editor171.contains("verifyWithRetries") &&
         editor171.contains("compareStream") &&
         editor171.contains("openInputStream(target)"),
@@ -1307,8 +1306,7 @@ fun main() {
             "pdf bitmap under cache " + gw + "x" + gh)
     }
     // wiring greps
-    val main180 = java.io.File(
-        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main180 = moduleSource("MainActivity")
     check(main180.contains("setDefaultUncaughtExceptionHandler") &&
         main180.contains("crashPending") &&
         main180.contains("showCrashReport"),
@@ -1418,8 +1416,7 @@ fun main() {
         "pdf sharp tile render")
     check(pdf190.contains("loadingPill") && pdf190.contains("widePageHint"),
         "pdf loading + wide hint")
-    val main190 = java.io.File(
-        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main190 = moduleSource("MainActivity")
     check(main190.contains("Alpha safeguard"),
         "top bar alpha safeguard wired")
 
@@ -1447,8 +1444,7 @@ fun main() {
     check(Strings["crashCountMany"].format(3).contains("3"),
         "count status HE")
     Strings.hebrew = wasHe191
-    val home191 = java.io.File(
-        "src/com/sudopydev/glassreader/Home.kt").readText()
+    val home191 = moduleSource("Home")
     check(home191.contains("fun crashRow()") &&
         home191.contains("\"shield\"") &&
         home191.contains("reportCount(crashLog())"),
@@ -1458,8 +1454,7 @@ fun main() {
         "crash row near top, above editor section")
     check(home191.contains("backToSettings = true"),
         "crash page back returns to settings")
-    val main191 = java.io.File(
-        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main191 = moduleSource("MainActivity")
     check(main191.contains("crashGuardOn") &&
         main191.contains("crashEmptyBody") &&
         main191.contains("crashContains") &&
@@ -1515,8 +1510,7 @@ fun main() {
         PdfLogic.TILE_MAX_PIXELS <= 2_000_000L &&
         LoadPolicy.PDF_CACHE_BYTES <= 24 * 1024 * 1024,
         "pdf memory caps tightened")
-    val main110 = java.io.File(
-        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main110 = moduleSource("MainActivity")
     check(main110.contains("newSingleThreadExecutor") &&
         main110.contains("running.marker") &&
         main110.contains("fd.sync()"),
@@ -1669,10 +1663,8 @@ fun main() {
         "1101 non-streamed save unaffected")
 
     // Wiring: guards live in the real paths, not just policy objects
-    val editor1101 = java.io.File(
-        "src/com/sudopydev/glassreader/Editor.kt").readText()
-    val main1101 = java.io.File(
-        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val editor1101 = moduleSource("Editor")
+    val main1101 = moduleSource("MainActivity")
     check(editor1101.contains("StreamPolicy.canSave") &&
         editor1101.contains("streamFlushedComplete = true"),
         "1101 saveTo itself stream-guarded, flush flag set on final")
@@ -1707,8 +1699,7 @@ fun main() {
         "src/com/sudopydev/glassreader/Crash.kt").readText()
     val strings1102 = java.io.File(
         "src/com/sudopydev/glassreader/Strings.kt").readText()
-    val main1102 = java.io.File(
-        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main1102 = moduleSource("MainActivity")
     check(!crash1102.contains("sampleReport") &&
         !strings1102.contains("previewSample") &&
         !strings1102.contains("copySample") &&
@@ -1783,8 +1774,7 @@ fun main() {
     eq(WriteSerializer.run("content://doc/2", { true }) { "copy" },
         "copy", "1102 save-a-copy escapes hung URI")
     releaseOther.countDown(); hungThread.join(5000)
-    val editor1102 = java.io.File(
-        "src/com/sudopydev/glassreader/Editor.kt").readText()
+    val editor1102 = moduleSource("Editor")
     check(editor1102.contains("WriteSerializer.run(target.toString()") &&
         editor1102.contains("{ saveGate.isCurrent(token) }"),
         "1102 editor writes serialized per URI, generation at start")
@@ -1846,8 +1836,7 @@ fun main() {
         "1102 watcher supplies chunk window to tracker")
 
     // Settings Support section + footer (reference adapted).
-    val home1102 = java.io.File(
-        "src/com/sudopydev/glassreader/Home.kt").readText()
+    val home1102 = moduleSource("Home")
     check(home1102.contains("sectionLabel(Strings[\"support\"])") &&
         home1102.contains("supportRow(Strings[\"whatsNew\"], external = true)") &&
         home1102.contains("supportRow(Strings[\"helpCenter\"], external = true)") &&

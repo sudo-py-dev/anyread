@@ -1,0 +1,119 @@
+package com.sudopydev.glassreader
+
+import android.os.Build
+
+fun MainActivity.appVersionName(): String = try {
+    @Suppress("DEPRECATION")
+    packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"
+} catch (e: Exception) { "unknown" }
+
+fun MainActivity.appVersionCode(): Long = try {
+    @Suppress("DEPRECATION")
+    packageManager.getPackageInfo(packageName, 0).longVersionCode
+} catch (e: Exception) { 0L }
+
+fun MainActivity.crashInfo(error: Throwable): CrashReport.Info =
+    CrashReport.fromThrowable(
+        appVersionName(),
+        "Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")",
+        Build.MANUFACTURER + " " + Build.MODEL,
+        currentScreen, lastAction, error)
+
+/** Append to the bounded local crash log. Synchronous + tiny so
+ *  it survives the process dying right after. */
+fun MainActivity.recordCrash(error: Throwable): String {
+    val report = CrashReport.format(crashInfo(error))
+    try {
+        val file = java.io.File(filesDir, "crash-log.txt")
+        val existing = if (file.exists()) file.readText() else ""
+        file.writeText(CrashReport.appendToLog(existing, report))
+    } catch (_: Throwable) { }
+    return report
+}
+
+fun MainActivity.crashLog(): String = try {
+    val file = java.io.File(filesDir, "crash-log.txt")
+    if (file.exists()) file.readText() else ""
+} catch (_: Throwable) { "" }
+
+fun MainActivity.clearCrashLog() {
+    try { java.io.File(filesDir, "crash-log.txt").delete() }
+    catch (_: Throwable) { }
+}
+
+// ---- unclean-shutdown marker + breadcrumbs (v1.10.0) ----
+fun MainActivity.markerFile() = java.io.File(filesDir, "running.marker")
+
+/** Sync-write marker+breadcrumb BEFORE a risky op, so a native
+ *  crash / LMK kill leaves evidence. Detail = render params
+ *  only; callers must never pass file name/URI/content. */
+fun MainActivity.breadcrumb(screen: String, action: String, detail: String) {
+    lastAction = action
+    try {
+        val text = CrashReport.formatBreadcrumb(CrashReport.Breadcrumb(
+            appVersionName(), screen, action, detail))
+        java.io.FileOutputStream(markerFile()).use { out ->
+            out.write(text.toByteArray(Charsets.UTF_8))
+            out.fd.sync()
+        }
+    } catch (_: Throwable) { }
+}
+
+fun MainActivity.readBreadcrumb(): CrashReport.Breadcrumb? = try {
+    val f = markerFile()
+    if (f.exists()) CrashReport.parseBreadcrumb(f.readText()) else null
+} catch (_: Throwable) { null }
+
+fun MainActivity.clearRunningMarker() {
+    try { markerFile().delete() } catch (_: Throwable) { }
+}
+
+fun MainActivity.recordUnclean(crumb: CrashReport.Breadcrumb) {
+    try {
+        val report = CrashReport.uncleanReport(appVersionName(),
+            "Android " + Build.VERSION.RELEASE +
+                " (API " + Build.VERSION.SDK_INT + ")",
+            Build.MANUFACTURER + " " + Build.MODEL, crumb)
+        val file = java.io.File(filesDir, "crash-log.txt")
+        val existing = if (file.exists()) file.readText() else ""
+        file.writeText(CrashReport.appendToLog(existing, report))
+    } catch (_: Throwable) { }
+}
+
+/** Global handler: record + flag, then delegate to the system
+ *  handler. Next launch shows the report screen instead of
+ *  reopening whatever crashed — no blank screen, no loop. */
+fun MainActivity.installCrashGuard() {
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+        try {
+            recordCrash(error)
+            prefs.edit()
+                .putBoolean("crashPending", true).commit()
+        } catch (_: Throwable) { }
+        if (previous != null) previous.uncaughtException(thread, error)
+        else {
+            android.os.Process.killProcess(android.os.Process.myPid())
+            kotlin.system.exitProcess(10)
+        }
+    }
+}
+
+/** Per-screen guard: a failure becomes a recorded report +
+ *  clean dialog/home, never a crash or blank screen. */
+fun <T> MainActivity.guard(action: String, block: () -> T): T? {
+    lastAction = action
+    return try { block() } catch (e: Throwable) {
+        if (e is InterruptedException) throw e
+        recordCrash(e)
+        ui.post {
+            if (!destroyed) {
+                showHome()
+                showDialog(Strings["crashTitle"], Strings["crashBody"],
+                    Strings["viewReport"], { showCrashReport(false) },
+                    Strings["ok"])
+            }
+        }
+        null
+    }
+}
