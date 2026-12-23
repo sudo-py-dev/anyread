@@ -5,8 +5,9 @@ AndroidX, no third-party dependencies, no Gradle. The build is a shell
 script driving `aapt2` → `kotlinc` → `d8` → `zipalign` → `apksigner`
 directly. Min SDK 26, target SDK 35, package `com.sudopydev.glassreader`.
 
-The codebase is deliberately flat: one package, a handful of files, each
-with a clear job. Pure logic (detection, parsing, sanitizing, save policy)
+The codebase is deliberately flat: one package, small files, each with one
+job. A screen that outgrows a function becomes a class with its parts in
+neighbouring files (see the editor). Pure logic (detection, parsing, sanitizing, save policy)
 is kept free of Android APIs where practical so it runs under plain JVM
 tests.
 
@@ -16,12 +17,29 @@ All sources live in `src/com/sudopydev/glassreader/`:
 
 | File | Role |
 |---|---|
-| `MainActivity.kt` | The single activity: intent handling (`VIEW`/`EDIT`/`SEND`/`SEND_MULTIPLE`), screen routing, recents, settings state, file opening pipeline, save orchestration, instance-state save/restore. The largest file by design — it is the coordinator, and screens are functions it calls. |
-| `Home.kt` | Home screen (recents, search, open/new), settings, appearance and language subpages. |
-| `Editor.kt` | Text/code editor screen: gutter, find, wrap, undo/redo, syntax tint, dirty tracking, keyboard/IME handling, per-paragraph direction. |
-| `Preview.kt` | Markdown preview and safe HTML view (hardened WebView), plain⇄rendered switching, zoom. |
-| `PdfView.kt` | PDF pager on `PdfRenderer`: render cache with bitmap caps, pinch zoom, page navigation, invert. |
-| `OfficeView.kt` | Read-only office document rendering (blocks, tables, sheet tabs, slides), search, font zoom. |
+| `MainActivity.kt` | The single activity: lifecycle, settings state, executors, rebuild on configuration change, activity results. |
+| `Navigation.kt`, `ScreenState.kt`, `Recents.kt` | Swapping screens, saving and restoring them, the recents list. |
+| `Intents.kt`, `FileOpener.kt` | Incoming and outgoing intents, and the detect-then-open pipeline. |
+| `Overlays.kt` | The one host for menus and dialogs: scrim, focus, keyboard, back, scrolling when space is short. |
+| `Components.kt`, `Glass.kt`, `GroupedList.kt`, `OptionGlyphs.kt` | Shared UI parts: bars, pills, buttons, search, grouped rows and switches, icons. |
+| `WindowInsets.kt`, `Keyboard.kt`, `Accessibility.kt` | System bars and cutouts, keyboard, roles and headings for screen readers. |
+| `CrashGuard.kt`, `CrashScreen.kt`, `Crash.kt` | Local crash capture, its screen, and the report format (pure). |
+| `Home.kt` | Home screen: recents, search, open/new. |
+| `Settings.kt`, `SettingsPickers.kt`, `SupportPages.kt` | Settings, its choice pages, and the in-app support pages. |
+| `Editor.kt` | The editor screen: layout, menu, leaving, snapshot. Connects the parts below. |
+| `EditorDocument.kt` | What is open, without views: decoding, encoding, dirty state, what may be saved over. |
+| `EditorArea.kt` | Text view, line-number gutter, wrap, content direction. |
+| `EditorHistory.kt`, `EditorStream.kt` | Change tracking and undo/redo; appending the parts of a big file. |
+| `EditorSave.kt`, `EditorFind.kt`, `EditorPreview.kt`, `EditorTint.kt` | Guarded saving, find, plain/preview switching, syntax tint. |
+| `Preview.kt` | Markdown preview and the hardened WebView for HTML/SVG. |
+| `PdfOpen.kt`, `PdfPages.kt` | Opening a PDF (password, streamed files) and the only code that touches the platform `PdfRenderer`. |
+| `PdfView.kt` | The PDF screen: bars, menu, go to page, hints, saved state. |
+| `PdfPagesView.kt`, `PdfScrollThumb.kt` | The scrolling, zooming stack of pages (touch, keys, mouse, TalkBack) and its drag handle. |
+| `PdfRenderQueue.kt` | Decides what to render next, one native call at a time, and owns the bitmaps. |
+| `PdfLayout.kt`, `PdfLogic.kt` | Page positions, reading place, zoom, sharp-region and memory rules. Pure logic. |
+| `OfficeView.kt` | Read-only office screen: search, zoom, and its two bodies (flowing document, sheets). |
+| `OfficeTables.kt` | Aligned tables, and the recycled grid sheets are shown in. |
+| `OfficeLogic.kt` | How a document is cut into lazily shown pieces, searched, and measured. Pure logic. |
 | `Office.kt` | Native parsers for DOCX/XLSX/PPTX/ODT/ODS/ODP/RTF and best-effort legacy DOC/XLS/PPT text extraction. Pure logic, JVM-tested. |
 | `Detect.kt` | File-type and charset detection: metadata, magic bytes, ZIP subtype, BOM/charset sniffing (UTF-8/16/32, windows-1255). Pure logic. |
 | `Markdown.kt` | Markdown parser/renderer model (blocks and inline runs). Pure logic, linear-time inline parsing. |
@@ -35,8 +53,8 @@ All sources live in `src/com/sudopydev/glassreader/`:
 
 Supporting pieces: `AndroidManifest.xml` (intent filters by MIME type and
 extension; **zero permissions**), `res/` (launcher icon, base strings and
-styles — most UI is built in code), `tests/TestMain.kt` (JVM test suite),
-`build.sh`.
+styles; most UI is built in code), `tests/` (JVM test suite), `test.sh`,
+`build.sh`, and `.github/workflows/ci.yml`.
 
 ## Screens and navigation
 
@@ -48,7 +66,7 @@ dialogs) sit in a dedicated overlay layer with physical anchoring (see
 [ADR 0006](docs/decisions/0006-rtl-physical-anchoring.md)). Configuration
 changes (theme, font scale, rotation) rebuild the current screen while
 preserving document state; `onSaveInstanceState` persists URI, kind,
-charset, cursor, preview mode, PDF page, and dirty text up to a bounded
+charset, cursor, preview mode, PDF place and zoom, and dirty text up to a bounded
 size, with an honest notice when the text is too large to stash.
 
 ## Threading
@@ -60,7 +78,7 @@ size, with an honest notice when the text is too large to stash.
   views, so a slow parse finishing after the user navigated away is
   dropped, not applied to the wrong screen.
 - `onDestroy` tears down in order: executor shutdown, callbacks removed,
-  `PdfRenderer`/file descriptor closed under the render lock, WebView
+  `PdfRenderer`/file descriptor closed on the PDF thread, WebView
   stopped and destroyed.
 - Per-keystroke work is bounded: dirty state is an incremental
   length+hash fingerprint, content-direction detection scans a bounded
@@ -104,8 +122,10 @@ blocks save-over, and still allows Save-a-copy. See
 Office and preview parsing have their own bounds: entry-count and
 total-size caps, per-sheet column/cell caps, block/slide caps, RTF
 depth/output caps, a 2M-character preview cap, and cancellation when the
-user leaves mid-parse. PDF rendering caps bitmap dimensions/pixels and
-recycles evicted pages (never the displayed one).
+user leaves mid-parse. PDF rendering caps bitmap dimensions/pixels, and
+the page cache drops the pages farthest from the screen first (never a
+visible one). A PDF that arrives as a stream is copied to a private cache
+file, 256 MB at most, that is unlinked as soon as it is open.
 
 ## Save integrity
 
@@ -115,11 +135,15 @@ Saving is treated as the one operation that must never lie:
   in flight stay dirty when it completes; they are never marked saved.
 - A save gate allows one write at a time; extra save requests queue and
   re-run with the latest text instead of racing.
-- Writes are chunked and flushed, then the reported size is verified
-  against the bytes written. Any failure keeps the document dirty and
+- Writes are chunked and flushed, then the file is read back and compared
+  with the bytes written. Any failure keeps the document dirty and
   offers Retry or Save-a-copy — never a silent success.
 - Encoding is strict: a character that cannot be represented in the file's
   charset is an error (with a UTF-8 copy option), never a `?`.
+- A file whose bytes did not all decode is copy-only: writing it back would
+  make the replacement characters permanent.
+- A save runs on its own executor and finishes even when the screen or the
+  activity closes meanwhile.
 - Before overwriting, size/mtime are checked so an external modification
   warns instead of being clobbered.
 - SAF generally cannot do temp-file-and-rename, so atomic replace is not
@@ -158,9 +182,9 @@ filled primary per screen, icon-only buttons only for familiar actions
 
 ## Testing
 
-`tests/TestMain.kt` is a dependency-free JVM suite (no JUnit — same
-framework-only spirit) covering detection, ZIP subtypes, charsets,
+`tests/` is a dependency-free JVM suite (no JUnit, same framework-only
+spirit; run it with `./test.sh`) covering detection, ZIP subtypes, charsets,
 office/RTF/legacy fixtures, Markdown, HTML sanitizing, chunking, save
-policy, gutter math, and the token grep guards. UI verification so far is
+policy, gutter math, text contrast, and the token grep guards. UI verification so far is
 rendered QA previews inspected by eye; the app has **not** been
 systematically device- or emulator-tested, and the README says so plainly.

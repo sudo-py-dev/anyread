@@ -28,6 +28,9 @@ object LoadPolicy {
     const val TABLE_BATCH = 200
     /** PDF render cache bound in bytes. */
     const val PDF_CACHE_BYTES = 24 * 1024 * 1024
+    /** A PDF that arrives as a stream is copied to disk up to this. */
+    const val PDF_COPY_CAP_BYTES = 256L * 1024 * 1024
+    const val PDF_COPY_BUFFER = 64 * 1024
 
     fun isChunkedText(sizeBytes: Long): Boolean =
         sizeBytes > TEXT_CHUNKED_BYTES
@@ -144,6 +147,9 @@ class PendingTextLoad(val totalBytes: Long) {
     /** Stream failed after the editor opened: content is a prefix.
      *  Save-over stays blocked; Save-as-copy keeps the edits. */
     @Volatile var incomplete = false
+    /** A part held bytes the charset can't represent: saving over the
+     *  original would replace them for good. */
+    @Volatile var lossy = false
     @Volatile var shown = false
     @Volatile var loadedBytes = 0L
     /** (chunkText, isFinal, percent) — always called on UI thread. */

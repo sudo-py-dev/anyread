@@ -194,6 +194,7 @@ class MdPreview(private val act: MainActivity) {
      *  input); this only builds views, block count capped too. */
     fun renderBlocks(blocks: List<Markdown.Block>, zoom: Float,
                      truncated: Boolean = false) {
+        var cutTable = false
         col.removeAllViews(); textViews.clear(); hitViews = emptyList(); hitIndex = -1
         val base = act.fontSizeSp
         for (block in blocks.take(PreviewPolicy.MAX_BLOCKS)) {
@@ -272,7 +273,15 @@ class MdPreview(private val act: MainActivity) {
                     val rows = block.rows.map { row ->
                         row.map { cell -> cell.joinToString("") { it.text } }
                     }
-                    val grid = act.tableGrid(rows, zoom, textViews)
+                    val columns = OfficeLogic.columnCount(rows)
+                    val shown = minOf(rows.size, OfficeLogic.INLINE_CELLS / maxOf(columns, 1))
+                    if (shown < rows.size) cutTable = true
+                    val table = act.inlineTable(rows, 0 until shown,
+                        act.columnWidths(rows, columns), zoom) { cell, _, _ -> textViews.add(cell) }
+                    val grid = TablePiece(act, TableScroll()).apply {
+                        layoutDirection = table.layoutDirection
+                        addView(table)
+                    }
                     col.addView(grid, LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                         topMargin = act.dp(Tokens.Space.xl); bottomMargin = act.dp(Tokens.Space.md)
@@ -289,7 +298,7 @@ class MdPreview(private val act: MainActivity) {
             addText(Strings["noResults"], 15f * zoom, act.pal.text2,
                 topPad = 30f)
         }
-        if (truncated || blocks.size > PreviewPolicy.MAX_BLOCKS) {
+        if (truncated || cutTable || blocks.size > PreviewPolicy.MAX_BLOCKS) {
             addText(Strings["previewTruncated"], 13f * zoom, act.pal.text2,
                 topPad = 18f)
         }

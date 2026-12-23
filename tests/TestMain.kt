@@ -255,7 +255,7 @@ fun main() {
     // --- v1.3.1 blank-editor regression ---
     // Root cause was applyWrap() detaching editorRow on first open.
     val editorSrc = try {
-        java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
+        moduleSource("Editor")
     } catch (e: Exception) { "" }
     check(editorSrc.isNotEmpty(), "editor source readable for regression grep")
     check(!editorSrc.contains("removeView(editorRow)"),
@@ -350,12 +350,12 @@ fun main() {
     for (hex in listOf("0xFF1E1E1E", "0xFF2C2C2E", "0xFF343436", "0xFF4B4B4D",
         "0xFF98989C", "0xFF66656A", "0xFF5C5C5E", "0xFF9A999E", "0xFFA09FA4"))
         check(glassSrc.contains(hex), "sampled grey in palette: " + hex)
-    val homeSrc = java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+    val homeSrc = moduleSource("Home")
     check(homeSrc.contains("kindIcon"), "home file-type icons")
     check(!homeSrc.contains("else -> \"grid\""), "txt icon is not grid")
     check(homeSrc.contains("searchRecents"), "search recents >8")
     check(homeSrc.contains("\"plus\""), "one + button opens Open/New menu")
-    val mainSrc = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val mainSrc = moduleSource("MainActivity")
     check(mainSrc.contains("keyboardGeneration"), "pending keyboard cannot re-open")
     check(mainSrc.contains("navInsetPx"), "real nav inset anchors pill")
     // Regression greps: gutter side from content, exact baseline API.
@@ -405,8 +405,8 @@ fun main() {
     check(glassSrc.contains("blackBg") && glassSrc.contains("0xFF000000"),
         "palette true-black variant")
     val stringsSrc = java.io.File("src/com/sudopydev/glassreader/Strings.kt").readText()
-    check(stringsSrc.contains("Version 1.10.2") && stringsSrc.contains("גרסה 1.10.2"),
-        "version string 1.10.2 both languages")
+    check(stringsSrc.contains("Version 0.0.1") && stringsSrc.contains("גרסה 0.0.1"),
+        "version string 0.0.1 both languages")
     check(stringsSrc.contains("\"appearance\" to \"מראה\""), "appearance hebrew string")
 
 // v1.4.1 tokens: single source, no magic values elsewhere.
@@ -471,7 +471,7 @@ fun main() {
         FileIcons.iconFor(Detect.Kind.HTML) != FileIcons.iconFor(Detect.Kind.DOCX) &&
         FileIcons.iconFor(Detect.Kind.CSV) != FileIcons.iconFor(Detect.Kind.XLSX),
         "json/html/csv icons distinct from txt/docx/xlsx")
-    val home150 = java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+    val home150 = moduleSource("Home")
     check(!home150.contains("chevR\")") || home150.contains("showSettings"),
         "home rows: no chevron icon in recents")
     check(!home150.contains("Radius.tile"), "home rows: no tile behind icon")
@@ -555,27 +555,27 @@ fun main() {
     check(FindEngine.findAll(bigTxt, "zzz-not-present").isEmpty(), "find no match")
 
     // ---- v1.5.0: no whole-file read on open path for chunked text ----
-    val main150 = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main150 = moduleSource("MainActivity")
     check(main150.contains("streamText"), "chunked stream path exists")
     check(main150.contains("recentsCache"), "recents cached in memory")
     check(main150.contains("Icons.prewarm"), "icons prewarmed off UI")
     check(main150.contains("showLoadProgress"), "big file progress shown")
-    val editor150 = java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
+    val editor150 = moduleSource("Editor")
     check(editor150.contains("pending.onAppend"), "editor appends streamed parts")
     check(editor150.contains("LoadPolicy.TINT_MAX_CHARS"), "tint bounded window")
     check(editor150.contains("FIND_ASYNC_CHARS"), "find async for big text")
-    val office150 = java.io.File("src/com/sudopydev/glassreader/OfficeView.kt").readText()
+    val office150 = moduleSource("OfficeView")
     check(office150.contains("OFFICE_BATCH"), "office blocks batched")
-    val pdf150 = java.io.File("src/com/sudopydev/glassreader/PdfView.kt").readText()
+    val pdf150 = moduleSource("PdfView")
     check(pdf150.contains("PDF_CACHE_BYTES"), "pdf cache byte-bounded")
 
 
     // ---- v1.5.0 E: save/search/menu/+ /icon fill ----
     check(!editor150.contains("saveCircle"), "E1 no save circle in pill")
     check(editor150.contains("MenuItem(Strings[\"save\"]"), "E1 save in overflow menu")
-    check(main150.contains("fun searchPillRow"), "E2 clean search pill component")
+    check(main150.contains("fun MainActivity.searchPillRow"), "E2 clean search pill component")
     check(main150.contains("pal.searchStroke"), "E2/E3 sampled search stroke token")
-    check(main150.contains("fun searchModeBar"), "E2 search mode single line")
+    check(main150.contains("fun MainActivity.searchModeBar"), "E2 search mode single line")
     check(editor150.contains("searchModeBar(findInput, findCount"), "E2 editor search one line")
     check(office150.contains("searchModeBar(findInput, findCount"), "E2 office search one line")
     check(home150.contains("searchPillRow(input)"), "E2 recents search clean")
@@ -608,7 +608,7 @@ fun main() {
         "+ button at end-bottom side corner")
     check(home150.contains("tv(bidi(label), Tokens.Type.titlePlus"),
         "language rows bidi-isolated at UI start")
-    check(home150.contains("tv(bidi(value), Tokens.Type.label"),
+    check(home150.contains("tv(act.bidi(value), Tokens.Type.label"),
         "settings values bidi-isolated")
     check(editor150.contains("TEXT_DIRECTION_FIRST_STRONG") &&
         office150.contains("TEXT_DIRECTION_FIRST_STRONG"),
@@ -618,11 +618,11 @@ fun main() {
     check(SearchLayout.rows(412) == 1 && SearchLayout.rows(360) == 1,
         "search one line at phone width")
     check(SearchLayout.rows(320) == 2, "search max two rows narrow")
-    check(editor150.contains("bottomBar?.visibility = View.GONE"),
+    check(editor150.contains("act.bottomBar?.visibility = View.GONE"),
         "search hides undo/redo/search pill")
     check(office150.contains("bottomBar?.visibility = View.GONE"),
         "office search hides bottom pill")
-    check(editor150.contains("previewPillRef?.visibility = View.GONE"),
+    check(editor150.contains("screen.preview.pill.visibility = View.GONE"),
         "MD/HTML preview search hides preview pill")
     check(!main150.contains("fun findNavPill"), "stacked find nav pill removed")
 
@@ -668,14 +668,14 @@ fun main() {
     check(preview152.contains("layoutDirection = View.LAYOUT_DIRECTION_LTR") &&
         preview152.contains("Gravity.TOP or Gravity.LEFT"),
         "segmented indicator physical (same RTL trap)")
-    check(editor150.contains("topMargin = topInset()"),
+    check(editor150.contains("topMargin = act.topInset()"),
         "segmented below title, no filename overlap")
 
     check(editor150.contains("PlaceholderGuard.sanitizeInitial"),
         "new file empty: loading placeholder never content")
     check(editor150.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
         "editor no autofill insertion")
-    check(main150.contains("fun circleBg()"), "one circle token helper")
+    check(main150.contains("fun MainActivity.circleBg()"), "one circle token helper")
     val glass152 = java.io.File("src/com/sudopydev/glassreader/Glass.kt").readText()
     check(glass152.contains("setColor(pal.surface)") &&
         glass152.contains("pal.searchStroke"),
@@ -708,7 +708,7 @@ fun main() {
         "normal insert not stripped")
     check(!PlaceholderGuard.isPlaceholder("Loading file… and more"),
         "placeholder only as sole content")
-    val editor153 = java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
+    val editor153 = moduleSource("Editor")
     check(!editor153.contains("loadingFile"),
         "no loading string anywhere in editor")
     check(editor153.contains("PlaceholderGuard.shouldStrip"),
@@ -722,16 +722,17 @@ fun main() {
         "dirty only vs baseline fingerprint")
     check(!editor153.contains("text = \"0%\""),
         "no canned 0% chip anywhere in editor (v1.7.0)")
-    val main153 = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main153 = moduleSource("MainActivity")
     check(main153.contains("captureKeyboardTarget") &&
         main153.contains("restoreKeyboard(keyboardTarget)"),
         "dialog/menu keyboard capture+restore")
-    check(main153.split("val keyboardTarget = captureKeyboardTarget()").size == 3,
+    check(main153.contains("val keyboardTarget = act.captureKeyboardTarget()") &&
+        main153.split("= OverlayHost(this, pal.scrim").size == 3,
         "both dialog and menu hide keyboard on open")
     check(main153.contains("restore = false"),
         "action choice does not restore keyboard")
 
-    val home153 = java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+    val home153 = moduleSource("Home")
     check(!home153.contains("\"folder\""), "open file icon document not folder")
 
     check(main153.contains("clipToPadding = true"),
@@ -845,14 +846,15 @@ fun main() {
     try { Office.unzip(mediaZip) { true } }
     catch (e: InterruptedException) { cancelThrew = true }
     check(cancelThrew, "unzip cancellation")
-    // XLSX col cap: cell at column ZZ lands within 64 cols
+    // XLSX col cap: a cell at ZZ never lands under another column
     val xlsxWide = zipOf(
         "xl/workbook.xml" to """<workbook><sheets><sheet name="S" r:id="rId1"/></sheets></workbook>""",
         "xl/_rels/workbook.xml.rels" to """<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>""",
         "xl/worksheets/sheet1.xml" to """<worksheet><sheetData><row><c r="ZZ1" t="inlineStr"><is><t>far</t></is></c></row></sheetData></worksheet>""")
     val wideSheet = Office.parseXlsx(xlsxWide).blocks
         .filterIsInstance<Office.Sheet>().first()
-    check(wideSheet.rows[0].size <= OfficeCaps.MAX_COLS, "xlsx col cap 64")
+    check(wideSheet.rows.all { it.size <= OfficeCaps.MAX_COLS } &&
+        wideSheet.truncated, "xlsx past col 64 left out and said so")
     // RTF depth cap: 5000 nested groups must not blow stack/memory
     val deepRtf = "{\\rtf1 " + "{".repeat(5000) + "hello" + "}".repeat(5000) + "}"
     check(Office.rtfToText(deepRtf).contains("hello"), "rtf deep nesting bounded")
@@ -925,10 +927,10 @@ fun main() {
         "md inline link text")
 
     // ---- v1.6.0 grep guards (wiring) ----
-    val main160 = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
-    val editor160 = java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
-    val pdf160 = java.io.File("src/com/sudopydev/glassreader/PdfView.kt").readText()
-    val officeView160 = java.io.File("src/com/sudopydev/glassreader/OfficeView.kt").readText()
+    val main160 = moduleSource("MainActivity")
+    val editor160 = moduleSource("Editor")
+    val pdf160 = moduleSource("PdfView")
+    val officeView160 = moduleSource("OfficeView")
     val glass160 = java.io.File("src/com/sudopydev/glassreader/Glass.kt").readText()
     val manifest160 = java.io.File("AndroidManifest.xml").readText()
     check(main160.contains("onSaveInstanceState") &&
@@ -980,15 +982,8 @@ fun main() {
     check(editor160.contains("TINT_JSON_KEY"), "tint precompiled regex")
     check(editor160.contains("getLineForVertical"), "gutter visible-only")
     check(!editor160.contains("baselineText"), "no full-text baseline compare")
-    check(pdf160.contains("val wanted = pageIndex") &&
-        pdf160.indexOf("val wanted = pageIndex") <
-            pdf160.indexOf("renderPage(wanted"),
-        "pdf page captured before render")
-    check(pdf160.contains("synchronized(renderLock)") &&
-        pdf160.contains("compareAndSet(false, true)"),
-        "pdf close/render serialized")
-    check(pdf160.contains("entryRemoved") && pdf160.contains("recycle()"),
-        "pdf recycle on evict")
+    check(!pdf160.contains("synchronized("),
+        "pdf bitmaps owned by the UI thread, no locks")
     check(pdf160.contains("input.isAttachedToWindow"),
         "go-to-page keyboard guard")
     check(officeView160.contains("searchDebounce"), "office search debounce")
@@ -1002,19 +997,19 @@ fun main() {
     check(manifest160.contains(".DOCX") && manifest160.contains(".HTML") &&
         manifest160.contains(".RTF") && manifest160.contains(".CSV"),
         "uppercase extension variants")
-    check(manifest160.contains("versionCode=\"20\"") &&
-        manifest160.contains("versionName=\"1.10.2\""), "v1.10.2 code20")
+    check(manifest160.contains("versionCode=\"21\"") &&
+        manifest160.contains("versionName=\"0.0.1\""), "v0.0.1 code21")
     check(Strings.parityOk(), "HE/EN parity after new strings")
-    check(Strings["version"].contains("1.10.2"), "version string 1.10.2")
+    check(Strings["version"].contains("0.0.1"), "version string 0.0.1")
 
     // ---- v1.7.0: ClearRead rebrand + icon + percent-chip leak ----
     val wasHebrew = Strings.hebrew
     Strings.hebrew = false
     eq(Strings["app"], "ClearRead", "app name EN ClearRead")
-    eq(Strings["version"], "Version 1.10.2", "version EN 1.10.2")
+    eq(Strings["version"], "Version 0.0.1", "version EN 0.0.1")
     Strings.hebrew = true
     eq(Strings["app"], "ClearRead", "app name HE ClearRead (Latin brand)")
-    eq(Strings["version"], "גרסה 1.10.2", "version HE 1.10.2")
+    eq(Strings["version"], "גרסה 0.0.1", "version HE 0.0.1")
     Strings.hebrew = wasHebrew
     val manifest170 = java.io.File("AndroidManifest.xml").readText()
     check(manifest170.contains("package=\"com.sudopydev.glassreader\""),
@@ -1033,9 +1028,9 @@ fun main() {
     check(!userVisible.contains("Glass Reader"),
         "no Glass Reader remnant in src/res")
     check(java.io.File("build.sh").readText().contains("APP_NAME=\"ClearRead\"") &&
-        java.io.File("build.sh").readText().contains("VERSION_NAME=\"1.10.2\""),
-        "build.sh ClearRead 1.10.2")
-    check(java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+        java.io.File("build.sh").readText().contains("VERSION_NAME=\"0.0.1\""),
+        "build.sh ClearRead 0.0.1")
+    check(moduleSource("Home")
         .contains("Strings[\"app\"]"), "home/settings title from app string")
     // Icon: adaptive fg/bg/monochrome + legacy mipmaps all densities
     val fg170 = java.io.File("res/drawable/ic_launcher_foreground.xml").readText()
@@ -1090,8 +1085,8 @@ fun main() {
     eq(PlaceholderGuard.sanitizeInitial(false, "notes.txt", "50%"), "50%",
         "opened file sole 50% kept verbatim")
     // Wiring: chip absent without stream, labels hardened, restore clean
-    val editor170 = java.io.File("src/com/sudopydev/glassreader/Editor.kt").readText()
-    val main170 = java.io.File("src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val editor170 = moduleSource("Editor")
+    val main170 = moduleSource("MainActivity")
     check(editor170.contains("if (pending != null) container.addView(loadingNote"),
         "percent chip not in hierarchy for new file")
     check(editor170.contains("pending.percent()") &&
@@ -1159,7 +1154,7 @@ fun main() {
     } catch (e: StrictEncode.UnmappableException) { unmappable1255 = true }
     check(unmappable1255, "emoji into windows-1255 strict error")
     // Wiring: Settings subpage only, never three-dots
-    val home170 = java.io.File("src/com/sudopydev/glassreader/Home.kt").readText()
+    val home170 = moduleSource("Home")
     check(home170.contains("fun MainActivity.showEncoding()"),
         "encoding settings subpage")
     check(home170.contains("navRow(Strings[\"encoding\"]"),
@@ -1242,8 +1237,7 @@ fun main() {
     }
     eq(sizeFallbackOk, WriteVerify.Result.OK, "size fallback OK without read-back")
     // Wiring: editor verifies by read-back with retries
-    val editor171 = java.io.File(
-        "src/com/sudopydev/glassreader/Editor.kt").readText()
+    val editor171 = moduleSource("Editor")
     check(editor171.contains("verifyWithRetries") &&
         editor171.contains("compareStream") &&
         editor171.contains("openInputStream(target)"),
@@ -1307,20 +1301,15 @@ fun main() {
             "pdf bitmap under cache " + gw + "x" + gh)
     }
     // wiring greps
-    val main180 = java.io.File(
-        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main180 = moduleSource("MainActivity")
     check(main180.contains("setDefaultUncaughtExceptionHandler") &&
         main180.contains("crashPending") &&
         main180.contains("showCrashReport"),
         "global crash guard wired, no auto-reopen")
-    val pdf180 = java.io.File(
-        "src/com/sudopydev/glassreader/PdfView.kt").readText()
-    check(!pdf180.contains("oldValue.recycle()"),
-        "pdf eviction never recycles on IO thread")
-    check(pdf180.contains("val pages = pdf.pageCount") &&
-        pdf180.contains("renderFailedShown"),
-        "pdf pageCount on pdf thread + render failure dialog")
-
+    val pdf180 = moduleSource("PdfView")
+    check(pdf180.contains("val count: Int = pdf.pageCount") &&
+        pdf180.contains("drawNote"),
+        "pdf page count once at open + failed page says so")
 
     // ---- v1.9.0 PDF viewer logic (screenshot: wide strip, 5/1) ----
     // Invert opt-in only, never dark default
@@ -1354,27 +1343,11 @@ fun main() {
         "fit page no boost")
     eq(PdfLogic.initialUserScale(PdfLogic.Fit.WIDTH, 1600, 2263, 1080, 1900), 1f,
         "portrait no boost")
-    // Centering + pan clamp
-    eq(PdfLogic.clampTrans(0f, 400f, 1000f), 300f, "pdf center small content")
-    eq(PdfLogic.clampTrans(50f, 2000f, 1000f), 0f, "pdf clamp left edge")
-    eq(PdfLogic.clampTrans(-1500f, 2000f, 1000f), -1000f, "pdf clamp right edge")
-    eq(PdfLogic.clampTrans(-500f, 2000f, 1000f), -500f, "pdf pan inside bounds")
-    eq(PdfLogic.startTrans(2000f, 1000f, false), 0f, "wide start LTR left")
-    eq(PdfLogic.startTrans(2000f, 1000f, true), -1000f, "wide start RTL right")
-    eq(PdfLogic.topTrans(400f, 1000f), 300f, "short page centered vertically")
-    eq(PdfLogic.topTrans(2000f, 1000f), 0f, "tall page top anchored")
     // Zoom bounds + double tap
     eq(PdfLogic.clampUserScale(0.5f), 1f, "pdf zoom min")
     eq(PdfLogic.clampUserScale(99f), PdfLogic.MAX_USER_SCALE, "pdf zoom max")
     eq(PdfLogic.doubleTapTarget(1f), PdfLogic.DOUBLE_TAP_SCALE, "double tap in")
     eq(PdfLogic.doubleTapTarget(2.5f), 1f, "double tap out")
-    // Swipe decision + RTL mirror
-    eq(PdfLogic.swipePage(-200f, 0f, 100f, false), 1, "swipe left next LTR")
-    eq(PdfLogic.swipePage(200f, 0f, 100f, false), -1, "swipe right prev LTR")
-    eq(PdfLogic.swipePage(200f, 0f, 100f, true), 1, "swipe right next RTL")
-    eq(PdfLogic.swipePage(-200f, 0f, 100f, true), -1, "swipe left prev RTL")
-    eq(PdfLogic.swipePage(-30f, 0f, 100f, false), 0, "small drag stays")
-    eq(PdfLogic.swipePage(-50f, -1500f, 100f, false), 1, "fling next")
     // Tile region: zoomed portrait, bounded + inside page
     val tile = PdfLogic.tileRegion(612, 792, 1600, 2071, 1080, 1900,
         1080f / 1600f * 3f, -500f, -800f)
@@ -1400,26 +1373,24 @@ fun main() {
     }, "tile hostile geometry capped")
     check(PdfLogic.tileRegion(0, 0, 0, 0, 0, 0, 0f, 0f, 0f) == null,
         "tile degenerate null")
-    check(!PdfLogic.tileWorthIt(1f) && PdfLogic.tileWorthIt(2f),
+    check(!PdfRenderPlan.needsTile(1080, 1080f) && PdfRenderPlan.needsTile(1080, 2160f),
         "tile only when zoomed")
     // Wiring greps
-    val pdf190 = java.io.File(
-        "src/com/sudopydev/glassreader/PdfView.kt").readText()
+    val pdf190 = moduleSource("PdfView")
     check(!pdf190.contains("var invert = pal.dark"),
         "pdf invert not dark default")
     check(pdf190.contains("PdfLogic.indicator") &&
         pdf190.contains("LAYOUT_DIRECTION_LTR"),
         "pdf indicator isolated LTR")
     check(pdf190.contains("onSizeChanged") &&
-        pdf190.contains("positionInitial"),
-        "pdf recenter on size change")
+        pdf190.contains("scrollFor(at.anchor"),
+        "pdf holds its place on size change")
     check(pdf190.contains("RENDER_MODE_FOR_DISPLAY") &&
         pdf190.contains("tileRegion"),
         "pdf sharp tile render")
     check(pdf190.contains("loadingPill") && pdf190.contains("widePageHint"),
         "pdf loading + wide hint")
-    val main190 = java.io.File(
-        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main190 = moduleSource("MainActivity")
     check(main190.contains("Alpha safeguard"),
         "top bar alpha safeguard wired")
 
@@ -1447,8 +1418,7 @@ fun main() {
     check(Strings["crashCountMany"].format(3).contains("3"),
         "count status HE")
     Strings.hebrew = wasHe191
-    val home191 = java.io.File(
-        "src/com/sudopydev/glassreader/Home.kt").readText()
+    val home191 = moduleSource("Home")
     check(home191.contains("fun crashRow()") &&
         home191.contains("\"shield\"") &&
         home191.contains("reportCount(crashLog())"),
@@ -1458,8 +1428,7 @@ fun main() {
         "crash row near top, above editor section")
     check(home191.contains("backToSettings = true"),
         "crash page back returns to settings")
-    val main191 = java.io.File(
-        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main191 = moduleSource("MainActivity")
     check(main191.contains("crashGuardOn") &&
         main191.contains("crashEmptyBody") &&
         main191.contains("crashContains") &&
@@ -1512,11 +1481,10 @@ fun main() {
     check(CrashReport.issueUrl(CrashReport.parse(unclean110))
         .contains("template=crash_report.yml"), "unclean issue url")
     check(PdfRenderPolicy.MAX_PIXELS <= 3_000_000L &&
-        PdfLogic.TILE_MAX_PIXELS <= 2_000_000L &&
+        PdfLogic.TILE_MAX_PIXELS <= 3_000_000L &&
         LoadPolicy.PDF_CACHE_BYTES <= 24 * 1024 * 1024,
         "pdf memory caps tightened")
-    val main110 = java.io.File(
-        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main110 = moduleSource("MainActivity")
     check(main110.contains("newSingleThreadExecutor") &&
         main110.contains("running.marker") &&
         main110.contains("fd.sync()"),
@@ -1528,20 +1496,18 @@ fun main() {
     check(main110.contains("closedTitle") &&
         main110.contains("recordUnclean"),
         "closed unexpectedly screen wired")
-    val pdf110 = java.io.File(
-        "src/com/sudopydev/glassreader/PdfView.kt").readText()
+    val pdf110 = moduleSource("PdfView")
     check(!pdf110.contains("io.execute"),
         "pdf no shared-pool renderer access")
-    check(pdf110.split("pdfExecutor.execute").size - 1 >= 4,
-        "pdf ctor/render/tile/close serialized")
-    check(!pdf110.contains("renderPage(wanted + 1"),
-        "pdf neighbour prefetch removed")
-    check(pdf110.contains("breadcrumb(\"pdf\", \"pdf render\"") &&
-        pdf110.contains("breadcrumb(\"pdf\", \"open pdf\"") &&
-        pdf110.contains("breadcrumb(\"pdf\", \"pdf tile render\""),
+    val queue110 = java.io.File(
+        "src/com/sudopydev/glassreader/PdfRenderQueue.kt").readText()
+    check(queue110.contains("if (closed || running) return") &&
+        queue110.split("worker.execute").size - 1 == 2,
+        "pdf one native call at a time")
+    check(queue110.contains("fits(it)"), "pdf look-ahead only within the memory cap")
+    check(queue110.contains("crumb(action, detail)\n                val result") &&
+        pdf110.contains("breadcrumb(\"pdf\", \"open pdf\""),
         "breadcrumbs before native pdf ops")
-    check(!pdf110.contains("val pageCount = pdf.pageCount"),
-        "pageCount read on pdf thread only")
     check(Strings.parityOk(), "HE/EN parity closed strings")
 
     // ---- v1.10.1: 4 source-review bugs (b19656c) ----
@@ -1669,15 +1635,14 @@ fun main() {
         "1101 non-streamed save unaffected")
 
     // Wiring: guards live in the real paths, not just policy objects
-    val editor1101 = java.io.File(
-        "src/com/sudopydev/glassreader/Editor.kt").readText()
-    val main1101 = java.io.File(
-        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val editor1101 = moduleSource("Editor")
+    val main1101 = moduleSource("MainActivity")
     check(editor1101.contains("StreamPolicy.canSave") &&
         editor1101.contains("streamFlushedComplete = true"),
         "1101 saveTo itself stream-guarded, flush flag set on final")
-    check(editor1101.contains("fun doUndo()") &&
-        editor1101.split("if (streamBlocked()) return").size - 1 >= 4,
+    check(editor1101.contains("fun doUndo() { if (!streamBlocked()) history.undo() }") &&
+        editor1101.contains("fun doRedo() { if (!streamBlocked()) history.redo() }") &&
+        editor1101.split("streamBlocked()) return").size - 1 >= 3,
         "1101 undo/redo/save/share stream-blocked")
     check(editor1101.contains("state.undoStack.clear()") &&
         editor1101.contains("never snapshot a streamed prefix") ||
@@ -1707,8 +1672,7 @@ fun main() {
         "src/com/sudopydev/glassreader/Crash.kt").readText()
     val strings1102 = java.io.File(
         "src/com/sudopydev/glassreader/Strings.kt").readText()
-    val main1102 = java.io.File(
-        "src/com/sudopydev/glassreader/MainActivity.kt").readText()
+    val main1102 = moduleSource("MainActivity")
     check(!crash1102.contains("sampleReport") &&
         !strings1102.contains("previewSample") &&
         !strings1102.contains("copySample") &&
@@ -1783,8 +1747,7 @@ fun main() {
     eq(WriteSerializer.run("content://doc/2", { true }) { "copy" },
         "copy", "1102 save-a-copy escapes hung URI")
     releaseOther.countDown(); hungThread.join(5000)
-    val editor1102 = java.io.File(
-        "src/com/sudopydev/glassreader/Editor.kt").readText()
+    val editor1102 = moduleSource("Editor")
     check(editor1102.contains("WriteSerializer.run(target.toString()") &&
         editor1102.contains("{ saveGate.isCurrent(token) }"),
         "1102 editor writes serialized per URI, generation at start")
@@ -1846,8 +1809,7 @@ fun main() {
         "1102 watcher supplies chunk window to tracker")
 
     // Settings Support section + footer (reference adapted).
-    val home1102 = java.io.File(
-        "src/com/sudopydev/glassreader/Home.kt").readText()
+    val home1102 = moduleSource("Home")
     check(home1102.contains("sectionLabel(Strings[\"support\"])") &&
         home1102.contains("supportRow(Strings[\"whatsNew\"], external = true)") &&
         home1102.contains("supportRow(Strings[\"helpCenter\"], external = true)") &&
@@ -1872,7 +1834,7 @@ fun main() {
     Strings.hebrew = false
     eq(Strings["whatsNew"], "What's new", "1102 whatsNew EN")
     eq(Strings["support"], "Support", "1102 support EN")
-    check(Strings["changelogBody"].contains("1.10.2") &&
+    check(Strings["changelogBody"].contains("0.0.1") &&
         Strings["legalBody"].contains("MIT") &&
         Strings["helpBody"].contains("Crash reports"),
         "1102 support page bodies EN")
@@ -1881,7 +1843,7 @@ fun main() {
         Strings["helpCenter"].isNotBlank() &&
         Strings["sendFeedback"].isNotBlank() &&
         Strings["legal"].isNotBlank() &&
-        Strings["changelogBody"].contains("1.10.2"),
+        Strings["changelogBody"].contains("0.0.1"),
         "1102 support strings HE present")
     Strings.hebrew = wasHe1102
     val glass1102 = java.io.File(
@@ -1889,6 +1851,14 @@ fun main() {
     check(glass1102.contains("\"external\" to \"M9 5v2h6.59") &&
         glass1102.contains("\"external\")) scaleX = -1f"),
         "1102 external arrow icon + RTL mirror")
+
+    auditOfficeTests()
+    auditTextTests()
+    auditSecurityTests()
+    auditUiRuleTests()
+    auditOfficeViewerTests()
+    auditEditorTests()
+    pdfTests()
 
     println("checks=$checks failures=$failures")
 

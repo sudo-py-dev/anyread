@@ -195,7 +195,7 @@ object CrashReport {
     }
 }
 
-/** Support links (v1.10.2 Settings Support section). Opening one is
+/** Support links (Settings, Support section). Opening one is
  *  a user tap into the browser; the app itself stays offline. */
 object SupportLinks {
     const val REPO = "https://github.com/sudo-py-dev/clearread"

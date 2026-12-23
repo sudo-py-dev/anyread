@@ -4,7 +4,7 @@
 ## Why
 
 ## Checks
-- [ ] Tests pass (see README for the test command)
+- [ ] Tests pass (`./test.sh`)
 - [ ] No new permissions; app stays fully offline
 - [ ] No file content, file names, URIs, or personal data in logs/reports
 - [ ] Hebrew RTL + English checked for UI changes

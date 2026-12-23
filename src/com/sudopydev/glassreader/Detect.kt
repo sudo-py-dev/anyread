@@ -167,7 +167,7 @@ object Detect {
 
     fun isValidUtf8(bytes: ByteArray): Boolean {
         var i = 0
-        val end = minOf(bytes.size, 262144)
+        val end = bytes.size
         while (i < end) {
             val c = bytes[i].toInt() and 0xFF
             when {
@@ -200,6 +200,15 @@ object Detect {
         }
         return control * 100 / maxOf(total, 1) < 5
     }
+
+    /**
+     * The charset is guessed from a sample. When the WHOLE file is
+     * known and disproves a BOM-less UTF-8 guess (Hebrew bytes after
+     * 256KB of ASCII), fall back exactly as the sample check would.
+     */
+    fun recheckCharset(result: Result, all: ByteArray): Result =
+        if (result.charset == "UTF-8" && !result.bom && !isValidUtf8(all))
+            result.copy(charset = detectCharset(all).first) else result
 
     /**
      * Full detection. Magic bytes win over extension/MIME so misnamed files open right.

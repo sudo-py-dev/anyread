@@ -163,6 +163,16 @@ object MenuAnchor {
         val maxX = maxOf(margin, screenWidth - menuWidth - margin)
         return raw.coerceIn(margin, maxX)
     }
+    /** Top edge: under the anchor when it fits, else above it, else
+     *  wherever the whole menu stays on screen (short landscape). */
+    fun y(anchorTop: Int, anchorHeight: Int, menuHeight: Int,
+          screenHeight: Int, margin: Int, gap: Int): Int {
+        val below = anchorTop + anchorHeight + gap
+        val lowest = maxOf(margin, screenHeight - margin - menuHeight)
+        if (below <= lowest) return below
+        val above = anchorTop - gap - menuHeight
+        return if (above >= margin) above else lowest
+    }
     /** Content width: measured, floored, capped ~280dp, screen-safe. */
     fun width(measured: Int, minW: Int, maxW: Int, screenWidth: Int, margin: Int): Int =
         measured.coerceIn(minOf(minW, maxW),
@@ -330,4 +340,24 @@ object EncodingChoice {
     /** True when applying [id] to a (charset, bom) doc changes nothing. */
     fun same(id: String, charset: String, bom: Boolean): Boolean =
         charsetName(id).equals(charset, true) && bom(id) == bom
+}
+
+/**
+ * Which URIs from outside may be opened. The activity is exported, so
+ * any app can hand it a URI and it opens with OUR identity: a file://
+ * path into our own storage would show, share or overwrite drafts and
+ * settings on that app's behalf (confused deputy).
+ */
+object UriPolicy {
+    /** [canonicalPath] resolves symlinks and "..", file:// only. */
+    fun allowed(scheme: String?, canonicalPath: String?,
+                privateDirs: List<String>): Boolean = when (scheme?.lowercase()) {
+        "content" -> true
+        "file" -> canonicalPath != null &&
+            !canonicalPath.startsWith("/proc/") &&
+            privateDirs.none {
+                canonicalPath == it || canonicalPath.startsWith("$it/")
+            }
+        else -> false
+    }
 }

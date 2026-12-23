@@ -27,6 +27,12 @@ screens made every correction a hunt.
   filled primary per screen, icon-only buttons only for familiar actions
   (with content description and tooltip), ≥48 dp touch targets.
 
+- **Readability wins over sampling.** Text a user has to read keeps at least
+  4.5:1 contrast on every surface it sits on; tests compute it from the
+  tokens. The reference's dimmest grey reached 2.4:1, so it is used only for
+  decorative glyphs (`glyphDim`), and light secondary text and the red are
+  slightly darker than sampled.
+
 ## Consequences
 
 - A design correction is a one-line token change that propagates

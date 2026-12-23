@@ -538,6 +538,25 @@ object WriteVerify {
     }
 }
 
+/** Strict-decode check: bytes the charset can't represent show up as
+ *  U+FFFD, and saving would write that replacement over the original
+ *  bytes for good. A lossy document may only be saved as a copy. */
+object LossyDecode {
+    private const val REPLACEMENT = '\uFFFD'
+    fun isLossy(bytes: ByteArray, charsetName: String, decoded: String): Boolean {
+        // Cheap path: nothing was replaced. A genuine U+FFFD in the
+        // file decodes strictly, so it is not mistaken for damage.
+        if (decoded.indexOf(REPLACEMENT) < 0) return false
+        return try {
+            Charset.forName(charsetName).newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes))
+            false
+        } catch (e: java.nio.charset.CharacterCodingException) { true }
+    }
+}
+
 /** Strict encode: unmappable characters are an ERROR, never '?'
  *  silently written over the original (e.g. emoji into windows-1255). */
 object StrictEncode {
