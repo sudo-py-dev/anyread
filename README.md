@@ -4,7 +4,7 @@
   <p><strong>Open almost any document on Android, offline and with zero permissions.</strong></p>
   <p>Free and open source. Reads PDF, Office, Markdown and HTML files, and edits text and code.<br>For Android 8.0 and newer, in English and Hebrew.</p>
 
-[**Download AnyRead**](https://github.com/sudo-py-dev/anyread/releases/latest) · [Website](https://sudopydev.vercel.app/tool/anyread) · [Features](#features) · [Formats](#formats) · [Privacy](#privacy) · [Building](#building) · [Known limits](#status-and-honest-limits)
+[**Download AnyRead**](https://github.com/sudo-py-dev/anyread/releases/latest) · [Website](https://sudopydev.vercel.app/tool/anyread) · [Features](#features) · [Formats](#formats) · [Privacy](#privacy) · [Building](#building) · [Known limits](#known-limits)
 
 [![Latest release](https://img.shields.io/github/v/release/sudo-py-dev/anyread?color=e0a03c)](https://github.com/sudo-py-dev/anyread/releases/latest)
 [![CI](https://github.com/sudo-py-dev/anyread/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sudo-py-dev/anyread/actions/workflows/ci.yml)
@@ -148,18 +148,11 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is organized and
 [docs/decisions/](docs/decisions/) for the reasoning behind the major
 choices.
 
-## Status and honest limits
+## Known limits
 
-AnyRead is under active development and **not yet a polished public
-release**. In particular:
+AnyRead is under active development. It is tested on a real phone and with
+automated tests that run on every change. What to know before you rely on it:
 
-- It has **not been systematically tested on physical devices or an
-  emulator**. Verification so far is JVM unit tests plus rendered QA
-  previews inspected by eye; those previews are replicas of the UI, not
-  device screenshots. Real-device feel (keyboard/IME behavior, intent
-  chooser behavior per OEM, PDF zoom, backdrop-blur performance, Hebrew
-  glyph rendering, and SAF write-back per storage provider) still needs
-  on-device confirmation.
 - Legacy DOC/XLS/PPT support is text extraction only; layout, images, and
   some content will be missing.
 - Office rendering is a readable approximation (structure, emphasis,

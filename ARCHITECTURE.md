@@ -230,6 +230,5 @@ filled primary per screen, icon-only buttons only for familiar actions
 `tests/` is a dependency-free JVM suite (no JUnit, same framework-only
 spirit; run it with `./test.sh`) covering detection, ZIP subtypes, charsets,
 office/RTF/legacy fixtures, Markdown, HTML sanitizing, chunking, save
-policy, gutter math, text contrast, and the token grep guards. UI verification so far is
-rendered QA previews inspected by eye; the app has **not** been
-systematically device- or emulator-tested, and the README says so plainly.
+policy, gutter math, text contrast, and the token grep guards. The UI is
+checked by hand on a real phone.
