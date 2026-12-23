@@ -10,7 +10,8 @@ private val MODULES = mapOf(
         "Overlays", "Recents", "ScreenState", "WindowInsets"),
     "Home" to listOf("Home", "GroupedList", "Settings", "SettingsPickers", "SupportPages",
         "OptionGlyphs"),
-    "Editor" to listOf("Editor"),
+    "Editor" to listOf("EditorDocument", "EditorArea", "EditorHistory", "EditorStream",
+        "EditorFind", "EditorSave", "EditorPreview", "EditorTint", "Editor"),
     "OfficeView" to listOf("OfficeView", "OfficeTables", "OfficeLogic"))
 
 fun moduleSource(module: String): String =

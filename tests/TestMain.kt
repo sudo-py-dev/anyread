@@ -618,11 +618,11 @@ fun main() {
     check(SearchLayout.rows(412) == 1 && SearchLayout.rows(360) == 1,
         "search one line at phone width")
     check(SearchLayout.rows(320) == 2, "search max two rows narrow")
-    check(editor150.contains("bottomBar?.visibility = View.GONE"),
+    check(editor150.contains("act.bottomBar?.visibility = View.GONE"),
         "search hides undo/redo/search pill")
     check(office150.contains("bottomBar?.visibility = View.GONE"),
         "office search hides bottom pill")
-    check(editor150.contains("previewPillRef?.visibility = View.GONE"),
+    check(editor150.contains("screen.preview.pill.visibility = View.GONE"),
         "MD/HTML preview search hides preview pill")
     check(!main150.contains("fun findNavPill"), "stacked find nav pill removed")
 
@@ -668,7 +668,7 @@ fun main() {
     check(preview152.contains("layoutDirection = View.LAYOUT_DIRECTION_LTR") &&
         preview152.contains("Gravity.TOP or Gravity.LEFT"),
         "segmented indicator physical (same RTL trap)")
-    check(editor150.contains("topMargin = topInset()"),
+    check(editor150.contains("topMargin = act.topInset()"),
         "segmented below title, no filename overlap")
 
     check(editor150.contains("PlaceholderGuard.sanitizeInitial"),
@@ -1670,8 +1670,9 @@ fun main() {
     check(editor1101.contains("StreamPolicy.canSave") &&
         editor1101.contains("streamFlushedComplete = true"),
         "1101 saveTo itself stream-guarded, flush flag set on final")
-    check(editor1101.contains("fun doUndo()") &&
-        editor1101.split("if (streamBlocked()) return").size - 1 >= 4,
+    check(editor1101.contains("fun doUndo() { if (!streamBlocked()) history.undo() }") &&
+        editor1101.contains("fun doRedo() { if (!streamBlocked()) history.redo() }") &&
+        editor1101.split("streamBlocked()) return").size - 1 >= 3,
         "1101 undo/redo/save/share stream-blocked")
     check(editor1101.contains("state.undoStack.clear()") &&
         editor1101.contains("never snapshot a streamed prefix") ||
