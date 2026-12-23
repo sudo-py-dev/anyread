@@ -91,7 +91,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRAFT: ${{ inputs.draft }}
         run: |
-          gh release create "v$VERSION" "out/AnyRead-v$VERSION.apk" \
+          # The same file name in every release, so that
+          # releases/latest/download/AnyRead.apk always downloads the newest.
+          cp "out/AnyRead-v$VERSION.apk" out/AnyRead.apk
+          gh release create "v$VERSION" out/AnyRead.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "AnyRead $VERSION" --notes-file "docs/releases/$VERSION.md" \
             --draft="$DRAFT"

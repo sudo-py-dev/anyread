@@ -35,4 +35,9 @@ give write access only to people you trust with it.
 4. With a saved key, compare the signing certificate in the run's summary
    with the last release. It must be the same.
 
+The APK is published as `AnyRead.apk` in every release, so
+`releases/latest/download/AnyRead.apk` always downloads the newest one.
+0.0.1 was published as `AnyRead-v0.0.1.apk`, and the website links to that
+name: when the next version is out, change it there to `AnyRead.apk`.
+
 A version that is already released is refused, never replaced.
