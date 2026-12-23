@@ -413,8 +413,8 @@ fun main() {
         "dark style + language persisted prefs")
     check(tokensSrc.contains("blackBg") && tokensSrc.contains("0xFF000000"),
         "palette true-black variant")
-    check(stringsSrc.contains("Version 0.0.1") && stringsSrc.contains("גרסה 0.0.1"),
-        "version string 0.0.1 both languages")
+    check(stringsSrc.contains("Version 0.0.2") && stringsSrc.contains("גרסה 0.0.2"),
+        "version string 0.0.2 both languages")
     check(stringsSrc.contains("\"appearance\" to \"מראה\""), "appearance hebrew string")
 
 // Tokens: single source, no magic values elsewhere.
@@ -980,19 +980,19 @@ fun main() {
     check(manifest.contains(".DOCX") && manifest.contains(".HTML") &&
         manifest.contains(".RTF") && manifest.contains(".CSV"),
         "uppercase extension variants")
-    check(manifest.contains("versionCode=\"1\"") &&
-        manifest.contains("versionName=\"0.0.1\""), "v0.0.1 code1")
+    check(manifest.contains("versionCode=\"2\"") &&
+        manifest.contains("versionName=\"0.0.2\""), "v0.0.2 code2")
     check(Strings.parityOk(), "HE/EN parity after new strings")
-    check(Strings["version"].contains("0.0.1"), "version string 0.0.1")
+    check(Strings["version"].contains("0.0.2"), "version string 0.0.2")
 
     // ---- AnyRead rebrand + icon + percent-chip leak ----
     val wasHebrew = Strings.hebrew
     Strings.hebrew = false
     eq(Strings["app"], "AnyRead", "app name EN AnyRead")
-    eq(Strings["version"], "Version 0.0.1", "version EN 0.0.1")
+    eq(Strings["version"], "Version 0.0.2", "version EN 0.0.2")
     Strings.hebrew = true
     eq(Strings["app"], "AnyRead", "app name HE AnyRead (Latin brand)")
-    eq(Strings["version"], "גרסה 0.0.1", "version HE 0.0.1")
+    eq(Strings["version"], "גרסה 0.0.2", "version HE 0.0.2")
     Strings.hebrew = wasHebrew
     check(manifest.contains("package=\"com.sudopydev.anyread\""),
         "package unchanged com.sudopydev.anyread")
@@ -1017,8 +1017,8 @@ fun main() {
         "no old-name remnant in the project")
     check(!projectText.contains('\u2014'), "no em dash in the project's text")
     check(java.io.File("build.sh").readText().contains("APP_NAME=\"AnyRead\"") &&
-        java.io.File("build.sh").readText().contains("VERSION_NAME=\"0.0.1\""),
-        "build.sh AnyRead 0.0.1")
+        java.io.File("build.sh").readText().contains("VERSION_NAME=\"0.0.2\""),
+        "build.sh AnyRead 0.0.2")
     check(moduleSource("Home")
         .contains("Strings[\"app\"]"), "home/settings title from app string")
     // Icon: adaptive fg/bg/monochrome + legacy mipmaps all densities
@@ -1796,7 +1796,7 @@ fun main() {
     Strings.hebrew = false
     eq(Strings["whatsNew"], "What's new", "whatsNew EN")
     eq(Strings["support"], "Support", "support EN")
-    check(Strings["changelogBody"].contains("0.0.1") &&
+    check(Strings["changelogBody"].contains("0.0.2") &&
         Strings["legalBody"].contains("MIT") &&
         Strings["helpBody"].contains("Crash reports"),
         "support page bodies EN")
@@ -1805,7 +1805,7 @@ fun main() {
         Strings["helpCenter"].isNotBlank() &&
         Strings["sendFeedback"].isNotBlank() &&
         Strings["legal"].isNotBlank() &&
-        Strings["changelogBody"].contains("0.0.1"),
+        Strings["changelogBody"].contains("0.0.2"),
         "support strings HE present")
     Strings.hebrew = hebrewBeforeSupport
     check(surfaceSrc.contains("\"external\" to \"M9 5v2h6.59") &&
