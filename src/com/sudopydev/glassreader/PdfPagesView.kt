@@ -31,7 +31,7 @@ import kotlin.math.roundToInt
  */
 @SuppressLint("ViewConstructor")
 class PdfPagesView(private val act: MainActivity, private val name: String,
-                   private val layout: PdfLayout, start: Start) : View(act) {
+                   private val layout: PdfLayout, start: Start) : View(act), ScrollThumb.Host {
     /** Where to open: saved position, zoom and sideways offset. */
     class Start(val anchor: PdfLayout.Anchor, val zoom: Float?, val sideways: Float?)
 
@@ -84,7 +84,7 @@ class PdfPagesView(private val act: MainActivity, private val name: String,
     }
     private val box = RectF()
     private val part = RectF()
-    private val thumb = PdfScrollThumb(act, this)
+    private val thumb = ScrollThumb(act, this)
     private val scroller = OverScroller(act)
     private var animator: ValueAnimator? = null
 
@@ -387,19 +387,19 @@ class PdfPagesView(private val act: MainActivity, private val name: String,
     }
 
     /** The scroll handle was dragged to [progress] (0..1) of the file. */
-    fun scrollToProgress(progress: Float) {
+    override fun scrollToProgress(progress: Float) {
         stop()
         moveTo(x, progress * layout.maxScrollY(zoom))
     }
 
-    fun progress(): Float {
+    override fun progress(): Float {
         val most = layout.maxScrollY(zoom)
         return if (most <= 0) 0f else (y / most).toFloat().coerceIn(0f, 1f)
     }
 
-    /** Short files need no handle: a flick or two gets anywhere. */
-    fun isLong(): Boolean = layout.maxScrollY(zoom) > height * LONG_SCREENS
-    fun thumbLabel(): String = PdfLogic.indicator(page, layout.count)
+    override val view: View get() = this
+    override fun isLong(): Boolean = layout.maxScrollY(zoom) > height * LONG_SCREENS
+    override fun thumbLabel(): String = PdfLogic.indicator(page, layout.count)
 
     // ---- keyboard, mouse, assistive tech ----
 

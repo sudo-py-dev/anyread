@@ -62,8 +62,7 @@ object Tokens {
         const val panel = 22f
         const val menu = 32f // large rounded menu card (user example)
         const val sheet = 24f
-        const val segmented = 24f
-        const val segmentedCell = 20f
+        const val segmentedCell = 24f
         const val pill = 28f
         const val dialog = 28f
     }
@@ -127,6 +126,8 @@ object Tokens {
         const val findOffset = 44f
         const val sheetTabMinWidth = 84f
         const val cellMaxWidth = 260f
+        const val cellMinWidth = 56f
+        const val sheetHeadHeight = 28f // column letters
         const val dialogPadTop = 30f
         const val scrollThumbWidth = 28f // drawn; the touch area is touchMin
         const val scrollThumbHeight = 44f

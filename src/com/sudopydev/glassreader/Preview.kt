@@ -27,77 +27,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import java.io.ByteArrayInputStream
 
-/**
- * Quiet segmented Plain | Preview/View toggle, reference-clean.
- * The selected pill SLIDES between cells (Tokens.Motion.segmentedMs,
- * standard easing) when [animateFrom] is the previous selection;
- * first show places it directly. Equal-width cells, indicator behind
- * the labels, RTL-safe (positions read from laid-out cell bounds).
- */
-fun MainActivity.segmentedToggle(
-    labels: List<String>, selected: Int, animateFrom: Int? = null,
-    onPick: (Int) -> Unit
-): FrameLayout {
-    val host = FrameLayout(this).apply {
-        // Physical: indicator uses target.left + translationX; an RTL
-        // host would pin it to the right edge (same trap as menus).
-        layoutDirection = View.LAYOUT_DIRECTION_LTR
-        background = GradientDrawable().apply {
-            cornerRadius = dpF(Tokens.Radius.segmented); setColor(pal.surface)
-        }
-        elevation = dpF(Tokens.Elevation.segmented)
-    }
-    val indicator = View(this).apply {
-        background = GradientDrawable().apply {
-            cornerRadius = dpF(Tokens.Radius.segmentedCell); setColor(pal.selectedFill)
-        }
-    }
-    host.addView(indicator, FrameLayout.LayoutParams(0, 0, Gravity.TOP or Gravity.LEFT))
-    val row = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        layoutDirection = uiLayoutDirection()
-        setPadding(dp(Tokens.Space.xs), dp(Tokens.Space.xs),
-            dp(Tokens.Space.xs), dp(Tokens.Space.xs))
-    }
-    val cells = ArrayList<TextView>()
-    labels.forEachIndexed { i, label ->
-        val isSel = i == selected
-        val cell = tv(label, Tokens.Type.bodySmall, if (isSel) pal.text else pal.text2,
-            bold = isSel, gravity = Gravity.CENTER).apply {
-            setPadding(dp(Tokens.Space.page), dp(Tokens.Space.lg),
-                dp(Tokens.Space.page), dp(Tokens.Space.lg))
-            minHeight = dp(Tokens.Size.touchMin.toFloat()); minWidth = dp(Tokens.Size.sheetTabMinWidth)
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            m3Button(label); tooltipText = null
-            isSelected = isSel
-            setOnClickListener { if (!isSel) onPick(i) }
-        }
-        cells.add(cell)
-        row.addView(cell, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-    }
-    host.addView(row, FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-    host.post {
-        val target = cells.getOrNull(selected) ?: return@post
-        val lp = indicator.layoutParams as FrameLayout.LayoutParams
-        lp.width = target.width; lp.height = target.height
-        lp.topMargin = target.top
-        indicator.layoutParams = lp
-        val from = animateFrom?.let { cells.getOrNull(it) }
-        if (from != null && from !== target && motionEnabled()) {
-            indicator.translationX = from.left.toFloat()
-            indicator.animate().translationX(target.left.toFloat())
-                .setDuration(Tokens.Motion.segmentedMs)
-                .setInterpolator(enterInterpolator()).start()
-        } else {
-            indicator.translationX = target.left.toFloat()
-        }
-    }
-    return host
-}
-
 /** Confirm-then-browser for external links; never opens silently. */
 fun MainActivity.confirmOpenLink(url: String) {
     val scheme = Uri.parse(url).scheme?.lowercase()
@@ -302,6 +231,10 @@ class MdPreview(private val act: MainActivity) {
             addText(Strings["previewTruncated"], 13f * zoom, act.pal.text2,
                 topPad = 18f)
         }
+        // Space above a block sets it off from the one before; the first
+        // starts right under the switch, as the plain text does.
+        col.getChildAt(0)?.let { it.setPaddingRelative(it.paddingStart,
+            minOf(it.paddingTop, act.dp(Tokens.Space.xs)), it.paddingEnd, it.paddingBottom) }
     }
 
     /** Highlight + jump; returns total match count. */

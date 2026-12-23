@@ -12,9 +12,9 @@ private val MODULES = mapOf(
         "OptionGlyphs"),
     "Editor" to listOf("EditorDocument", "EditorArea", "EditorHistory", "EditorStream",
         "EditorFind", "EditorSave", "EditorPreview", "EditorTint", "Editor"),
-    "OfficeView" to listOf("OfficeView", "OfficeTables", "OfficeLogic"),
+    "OfficeView" to listOf("OfficeView", "OfficeTables", "OfficeLogic", "SheetView", "SheetLayout"),
     "PdfView" to listOf("PdfView", "PdfOpen", "PdfPages", "PdfEngine", "PdfFindBar", "PdfFind", "PdfPagesView",
-        "PdfRenderQueue", "PdfScrollThumb", "PdfLayout", "PdfLogic"))
+        "PdfRenderQueue", "ScrollThumb", "PdfLayout", "PdfLogic"))
 
 fun moduleSource(module: String): String =
     MODULES.getValue(module).joinToString("\n") {

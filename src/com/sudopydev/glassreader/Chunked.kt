@@ -25,7 +25,6 @@ object LoadPolicy {
     const val HOME_BATCH = 14
     /** Office blocks / table rows rendered per batch. */
     const val OFFICE_BATCH = 60
-    const val TABLE_BATCH = 200
     /** PDF render cache bound in bytes. */
     const val PDF_CACHE_BYTES = 24 * 1024 * 1024
     /** A PDF that arrives as a stream is copied to disk up to this. */

@@ -664,10 +664,6 @@ fun main() {
     check(main150.contains("MenuAnchor.x("), "menu anchored via MenuAnchor")
     check(main150.contains("header = true") || editor150.contains("header = true"),
         "menu header row flag")
-    val preview152 = java.io.File("src/com/sudopydev/glassreader/Preview.kt").readText()
-    check(preview152.contains("layoutDirection = View.LAYOUT_DIRECTION_LTR") &&
-        preview152.contains("Gravity.TOP or Gravity.LEFT"),
-        "segmented indicator physical (same RTL trap)")
     check(editor150.contains("topMargin = act.topInset()"),
         "segmented below title, no filename overlap")
 
@@ -1859,6 +1855,7 @@ fun main() {
     auditOfficeViewerTests()
     auditEditorTests()
     pdfTests()
+    sheetTests()
 
     println("checks=$checks failures=$failures")
 
