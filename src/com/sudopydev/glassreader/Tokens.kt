@@ -112,7 +112,6 @@ object Tokens {
         const val languageRowMin = 64f
         const val toggleWidth = 52f
         const val toggleHeight = 30f
-        const val toggleKnob = 24f
         const val dialogMaxWidth = 380f
         const val menuMaxWidth = 280
         const val menuMinWidth = 200
@@ -120,7 +119,6 @@ object Tokens {
         const val topInsetExtra = 68f
         const val rowIndent = 56f // row pad + file icon + gap (hairline to text)
         const val segmentedOffset = 64f
-        const val previewOffset = 38f
         const val findOffset = 44f
         const val sheetTabMinWidth = 84f
         const val dialogPadTop = 30f
@@ -135,8 +133,6 @@ object Tokens {
 
     object Alpha {
         const val disabled = 0.32f
-        const val backdropBlur = 0.85f
-        const val statePressed = 0.10f // M3 pressed state layer
     }
 
     /**
@@ -200,8 +196,6 @@ class Palette(val dark: Boolean, val blackBg: Boolean = false) {
     val text3 = if (dark) 0xFF66656A.toInt() else 0xFFAEAEB2.toInt() // sampled placeholder grey (search)
     val accent = if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt() // primary pill (home Open)
     val onAccent = if (dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
-    val saveFill = if (dark) 0xFFE8E8EA.toInt() else 0xFF3A3A3C.toInt() // editor save: light grey
-    val onSave = if (dark) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
     val selectedFill = if (dark) 0xFF4B4B4D.toInt() else 0xFFC7C7CC.toInt() // segmented/tabs grey // sampled stroke grey (search/menu)
     val toggleOffTrack = if (dark) 0xFF5C5C5E.toInt() else 0xFFAEAEB2.toInt()
     val toggleOffKnob = if (dark) 0xFF3F3F41.toInt() else 0xFFFFFFFF.toInt()
@@ -210,9 +204,6 @@ class Palette(val dark: Boolean, val blackBg: Boolean = false) {
     val gutter = if (dark) 0xFF66656A.toInt() else 0xFFAEAEB2.toInt() // sampled placeholder grey
     val danger = 0xFFE5484D.toInt()
     val divider = if (dark) 0xFF343436.toInt() else 0xFFC6C6C8.toInt() // sampled hairline // sampled edge grey
-    val glassFill = if (dark) 0xCC2C2C2E.toInt() else 0xCCE8E8EA.toInt()
-    val glassFillSolid = if (dark) 0xF52C2C2E.toInt() else 0xF5E8E8EA.toInt()
-    val glassRim = if (dark) 0x343436 else 0x14000000
     val selection = if (dark) 0xFF9A999E.toInt() else 0xFFC6C6C8.toInt() // sampled toggle-on grey
     val codeKeyword = if (dark) 0xFFA09FA4.toInt() else 0xFF3A3A3C.toInt() // sampled menu-icon grey
     val codeString = if (dark) 0xFF98989C.toInt() else 0xFF6E6E73.toInt() // sampled secondary grey
@@ -224,11 +215,6 @@ class Palette(val dark: Boolean, val blackBg: Boolean = false) {
     val scrimDialog = 0x66000000
     val onDanger = 0xFFFFFFFF.toInt()
     val shadow = if (dark) 0x40000000 else 0x14000000
-    val sheenStrong = if (dark) 0x1AFFFFFF else 0x33FFFFFF
-    val sheenBand = if (dark) 0x12FFFFFF else 0x26FFFFFF
-    val sheenClear = 0x00FFFFFF
-    val rimTop = if (dark) 0x40FFFFFF else 0x59FFFFFF
-    val rimBottom = if (dark) 0x0DFFFFFF else 0x0A000000
     // M3 pressed/focused state layer (10% of on-surface)
     val stateLayer = if (dark) 0x1AFFFFFF else 0x1A000000
     // Search pill sampled from user screenshot: fill #2C2C2E (=surface),

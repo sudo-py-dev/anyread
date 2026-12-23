@@ -18,10 +18,7 @@ fun withAlpha(color: Int, alpha: Int): Int =
 
 /**
  * Floating bar: flat sampled token fill+stroke, identical to
- * circles/menu/search/dialog buttons. (The old backdrop-blur capture
- * was dead work — its ImageView was permanently GONE — so the whole
- * capture path is removed; refreshBackdrop is a no-op kept for the
- * scroll listeners that call it.)
+ * circles/menu/search/dialog buttons.
  */
 class GlassBar(context: Context, private val pal: Palette, radiusDp: Float = 28f) : FrameLayout(context) {
     init {
@@ -42,10 +39,6 @@ class GlassBar(context: Context, private val pal: Palette, radiusDp: Float = 28f
 
     /** No capsule at all: child (primary pill) is the only surface. */
     fun plain() { background = null }
-
-    fun refreshBackdrop(content: View, force: Boolean = false) {
-        // Intentionally empty: flat token fill needs no backdrop capture.
-    }
 }
 
 /** Flat true-black / true-white background. Clean means empty. */
@@ -80,14 +73,12 @@ object Icons {
         "wrap" to "M4 5h16v2H4V5zm0 6h13v2H4v-2zm0 6h7v2H4v-2zm13-3l4 4-4 4v-3H8v-2h9v-3z",
         "text" to "M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-9 14H7v-2h3v2zm0-4H7v-2h3v2zm0-4H7V7h3v2zm7 8h-5v-2h5v2zm0-4h-5v-2h5v2zm0-4h-5V7h5v2z",
         "file" to "M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z",
-        "folder" to "M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z",
         "book" to "M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4z",
         "grid" to "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
         "slides" to "M21 3H3c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h5v2H8v2h8v-2h-2v-2h5c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 13H3V5h18v11z",
         "trash" to "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
         "shield" to "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z",
         "lock" to "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
-        "eye" to "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z",
         "sun" to "M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58c-.39-.39-1.03-.39-1.41 0-.39.39-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37c-.39-.39-1.03-.39-1.41 0-.39.39-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0 .39-.39.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96c.39-.39.39-1.03 0-1.41-.39-.39-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 16.95c.39-.39 1.03-.39 1.41 0 .39.39.39 1.03 0 1.41l-1.06 1.06c-.39.39-1.03.39-1.41 0s-.39-1.03 0-1.41l1.06-1.06z",
         "code" to "M9.4 16.6L4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0l4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z",
         "json" to "M8.5 3.4C7.3 3.4 6.4 4.3 6.4 5.5v2.1c0 .6-.4 1-1 1H5v2.8h.4c.6 0 1 .4 1 1v2.1c0 1.2.9 2.1 2.1 2.1h.9v-2h-.7c-.5 0-.9-.4-.9-.9v-2.2c0-.9-.5-1.7-1.3-2 .8-.3 1.3-1.1 1.3-2V5.3c0-.5.4-.9.9-.9h.7v-2h-.9zm7 0v2h.7c.5 0 .9.4.9.9v2.2c0 .9.5 1.7 1.3 2-.8.3-1.3 1.1-1.3 2v2.2c0 .5-.4.9-.9.9h-.7v2h.9c1.2 0 2.1-.9 2.1-2.1v-2.1c0-.6.4-1 1-1h.4v-2.8h-.4c-.6 0-1-.4-1-1V5.5c0-1.2-.9-2.1-2.1-2.1h-.9z",

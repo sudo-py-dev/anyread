@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.text.TextUtils
@@ -14,7 +13,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.graphics.Color
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import java.text.DateFormat
@@ -294,7 +292,6 @@ fun MainActivity.showHome() {
 
     val homeScroll = scrollable(readingColumn(col))
     homeScroll.setOnScrollChangeListener { v, _, scrollY, _, _ ->
-        refreshBackdrop?.invoke()
         val sv = v as android.widget.ScrollView
         val child = sv.getChildAt(0)
         if (child != null && renderedRows < shownRows.size &&

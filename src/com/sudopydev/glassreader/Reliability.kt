@@ -302,8 +302,6 @@ class DirtyTracker {
         baselineBuilder = null
         baselineTail = tailOf(snapshot).takeLast(2)
     }
-    /** Streaming finished: whole loaded text is the new baseline. */
-    fun markLoaded(text: CharSequence) = reset(text)
     /** A streamed chunk joins the baseline (the editor side joins via
      *  addSegment), so edits made while parts arrived stay dirty. */
     fun addBaselineSegment(seg: CharSequence) {
