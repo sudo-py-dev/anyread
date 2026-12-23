@@ -1,6 +1,7 @@
 package com.sudopydev.glassreader
 
 import android.os.Build
+import android.os.Looper
 
 fun MainActivity.appVersionName(): String = try {
     @Suppress("DEPRECATION")
@@ -54,7 +55,10 @@ fun MainActivity.breadcrumb(screen: String, action: String, detail: String) {
             appVersionName(), screen, action, detail))
         java.io.FileOutputStream(markerFile()).use { out ->
             out.write(text.toByteArray(Charsets.UTF_8))
-            out.fd.sync()
+            // A native crash or kill keeps the page cache, so the write
+            // alone survives it; fsync covers power loss. Never on the
+            // UI thread, where it stalls screen transitions.
+            if (Looper.myLooper() != Looper.getMainLooper()) out.fd.sync()
         }
     } catch (_: Throwable) { }
 }
@@ -80,16 +84,28 @@ fun MainActivity.recordUnclean(crumb: CrashReport.Breadcrumb) {
     } catch (_: Throwable) { }
 }
 
+/** The activity the process-wide handler reports for. Weak: the
+ *  handler outlives every recreation and must not keep one alive. */
+private var crashOwner = java.lang.ref.WeakReference<MainActivity>(null)
+private var crashGuardInstalled = false
+
 /** Global handler: record + flag, then delegate to the system
  *  handler. Next launch shows the report screen instead of
- *  reopening whatever crashed — no blank screen, no loop. */
+ *  reopening whatever crashed — no blank screen, no loop.
+ *  Installed once per process: chaining one handler per recreation
+ *  recorded the same crash several times. */
 fun MainActivity.installCrashGuard() {
+    crashOwner = java.lang.ref.WeakReference(this)
+    if (crashGuardInstalled) return
+    crashGuardInstalled = true
     val previous = Thread.getDefaultUncaughtExceptionHandler()
     Thread.setDefaultUncaughtExceptionHandler { thread, error ->
         try {
-            recordCrash(error)
-            prefs.edit()
-                .putBoolean("crashPending", true).commit()
+            crashOwner.get()?.let { owner ->
+                owner.recordCrash(error)
+                owner.prefs.edit()
+                    .putBoolean("crashPending", true).commit()
+            }
         } catch (_: Throwable) { }
         if (previous != null) previous.uncaughtException(thread, error)
         else {

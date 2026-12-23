@@ -1,52 +1,55 @@
 package com.sudopydev.glassreader
 
-import android.os.Build
-import android.widget.FrameLayout
+import android.view.View
+import android.view.WindowInsets
 
-fun MainActivity.statusBarHeight(): Int {
-    if (statusBarId == -2)
-        statusBarId = resources.getIdentifier("status_bar_height", "dimen", "android")
-    return if (statusBarId > 0) resources.getDimensionPixelSize(statusBarId)
-    else dp(Tokens.Space.section)
+// contentHost is padded by the real system bars, cutout and keyboard,
+// so everything inside it (top row, floating pill, content) is laid out
+// from its own edges and follows rotation without being rebuilt.
+
+/** Space the floating top row takes above scrolling content. */
+fun MainActivity.topInset() = dp(Tokens.Space.md) + dp(Tokens.Size.topInsetExtra)
+
+/** Space the floating bottom pill takes below scrolling content. */
+fun MainActivity.bottomInset() = dp(Sizing.contentBottomClearanceDp(0).toFloat())
+
+/** Edge to edge, with bar icons readable on the current theme. */
+@Suppress("DEPRECATION")
+fun MainActivity.applySystemBars() {
+    window.statusBarColor = Tokens.transparent
+    window.navigationBarColor = Tokens.transparent
+    window.decorView.systemUiVisibility =
+        View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+            if (pal.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
 }
 
-fun MainActivity.navBarHeight(): Int {
-    // Real inset wins: the dimen overestimates gesture navigation,
-    // which floated the pill high with dead space under it (v1.4.0).
-    if (navInsetPx >= 0) return navInsetPx
-    if (navBarId == -2)
-        navBarId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
-    return if (navBarId > 0) resources.getDimensionPixelSize(navBarId)
-    else dp(Tokens.Space.page)
-}
-
-fun MainActivity.topInset() = statusBarHeight() + dp(Tokens.Size.topInsetExtra)
-
-fun MainActivity.bottomInset() = navBarHeight() + dp((Sizing.PILL_BOTTOM_MARGIN_DP + Sizing.PILL_HEIGHT_DP + Sizing.PILL_CONTENT_GAP_DP).toFloat())
-
-// Lift content (editor, bottom pill, find pill) above the keyboard.
 fun MainActivity.installImeInsets() {
     root.setOnApplyWindowInsetsListener { _, insets ->
-        val ime = if (android.os.Build.VERSION.SDK_INT >= 30) {
-            insets.getInsets(android.view.WindowInsets.Type.ime()).bottom
-        } else {
-            @Suppress("DEPRECATION") insets.systemWindowInsetBottom
-        }
-        contentHost.setPadding(0, 0, 0, ime)
-        val nav = if (android.os.Build.VERSION.SDK_INT >= 30) {
-            insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
-        } else {
-            @Suppress("DEPRECATION") insets.systemWindowInsetBottom
-        }
-        if (nav != navInsetPx) {
-            navInsetPx = nav
-            // Re-anchor the floating pill to the real bottom inset.
-            (bottomBar?.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                lp.bottomMargin = navBarHeight() + dp(Sizing.PILL_BOTTOM_MARGIN_DP.toFloat())
-                bottomBar?.layoutParams = lp
-            }
-        }
+        applyContentInsets(insets)
         insets
     }
     root.requestApplyInsets()
+}
+
+private fun MainActivity.applyContentInsets(insets: WindowInsets) {
+    if (android.os.Build.VERSION.SDK_INT >= 30) {
+        val bars = insets.getInsets(WindowInsets.Type.systemBars() or
+            WindowInsets.Type.displayCutout())
+        val ime = insets.getInsets(WindowInsets.Type.ime()).bottom
+        navInsetPx = bars.bottom
+        // The keyboard covers the navigation bar: the larger one wins,
+        // adding both left a dead strip above the keyboard.
+        contentHost.setPadding(bars.left, bars.top, bars.right,
+            maxOf(ime, navInsetPx))
+    } else {
+        @Suppress("DEPRECATION")
+        contentHost.setPadding(insets.systemWindowInsetLeft,
+            insets.systemWindowInsetTop, insets.systemWindowInsetRight,
+            insets.systemWindowInsetBottom)
+    }
+    // An open dialog with an input follows the keyboard too.
+    overlayView?.setPadding(contentHost.paddingLeft, contentHost.paddingTop,
+        contentHost.paddingRight, contentHost.paddingBottom)
 }

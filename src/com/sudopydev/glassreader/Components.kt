@@ -23,18 +23,24 @@ fun MainActivity.screenWidthDp(): Int =
 
 fun MainActivity.pageMargin(): Int = dp(Sizing.pageMarginDp(screenWidthDp()).toFloat())
 
-/** Center [content] in a reading column capped at 720dp on wide screens. */
-fun MainActivity.readingColumn(content: View): FrameLayout {
-    val host = FrameLayout(this)
-    val lp = FrameLayout.LayoutParams(
-        minOf(dp(Sizing.READING_MAX_DP.toFloat()), ViewGroup.LayoutParams.MATCH_PARENT),
-        ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL)
-    // MATCH_PARENT sentinel above is huge; clamp by width instead:
-    lp.width = minOf(dp(Sizing.READING_MAX_DP.toFloat()),
-        resources.displayMetrics.widthPixels)
-    host.addView(content, lp)
-    return host
+/** Column capped at the reading width, measured on every layout pass
+ *  so rotation and split-screen resize never clip or shrink it. */
+private class ReadingColumn(context: android.content.Context, val maxWidthPx: Int) :
+    FrameLayout(context) {
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val given = View.MeasureSpec.getSize(widthSpec)
+        val side = maxOf(0, (given - maxWidthPx) / 2)
+        if (paddingLeft != side) setPadding(side, 0, side, 0)
+        super.onMeasure(widthSpec, heightSpec)
+    }
 }
+
+/** Center [content] in a reading column capped at 720dp on wide screens. */
+fun MainActivity.readingColumn(content: View): FrameLayout =
+    ReadingColumn(this, dp(Sizing.READING_MAX_DP.toFloat())).apply {
+        addView(content, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
 
 fun MainActivity.matchParent() = FrameLayout.LayoutParams(
     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -87,6 +93,7 @@ fun MainActivity.cachedTypeface(mono: Boolean, bold: Boolean): Typeface {
 fun View.m3Button(desc: String) {
     contentDescription = desc
     tooltipText = desc
+    a11yRole(A11yRole.BUTTON)
     isClickable = true
     isFocusable = true
     isFocusableInTouchMode = false
@@ -144,53 +151,44 @@ fun MainActivity.bareIcon(icon: String, desc: String, tint: Int = pal.text, onCl
     return holder
 }
 
+private fun MainActivity.topRow(): LinearLayout = LinearLayout(this).apply {
+    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+    layoutDirection = uiLayoutDirection()
+    setPadding(dp(Tokens.Space.page), 0, dp(Tokens.Space.page), 0)
+}
+
+private fun MainActivity.topCircleParams() = LinearLayout.LayoutParams(
+    dp(Sizing.TOP_CIRCLE_DP.toFloat()), dp(Sizing.TOP_CIRCLE_DP.toFloat()))
+
 // Reference top row: circle left, centered title, circle right. No bar,
 // no subtitle. Callers keep file info in the overflow menu.
 fun MainActivity.makeTopBar(title: String, subtitle: String?, back: (() -> Unit)?,
                actions: List<View>): LinearLayout {
-    val row = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        layoutDirection = uiLayoutDirection()
-        setPadding(dp(Tokens.Space.page), 0, dp(Tokens.Space.page), 0)
+    val left = back?.let { action ->
+        iconButton("back", Strings["back"]) { action() }.apply {
+            if (Strings.hebrew) rotationY = 180f
+        }
     }
-    if (back != null) {
-        val btn = iconButton("back", Strings["back"]) { back() }
-        if (Strings.hebrew) btn.rotationY = 180f
-        row.addView(btn, LinearLayout.LayoutParams(dp(Sizing.TOP_CIRCLE_DP.toFloat()), dp(Sizing.TOP_CIRCLE_DP.toFloat())))
-    } else {
-        row.addView(space(dp(Sizing.TOP_CIRCLE_DP.toFloat()), 1))
+    return makeTopBarCustom(title, left, actions.firstOrNull()).apply {
+        for (extra in actions.drop(1)) addView(extra, topCircleParams())
+        if (subtitle != null) getChildAt(1).contentDescription = "$title, $subtitle"
     }
-    row.addView(tv(bidi(title), Tokens.Type.title, pal.text, bold = true, gravity = Gravity.CENTER).apply {
-        maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE
-        // Title lives BETWEEN the circles: gap both sides, never
-        // running under them (long Hebrew DOCX name screenshot).
-        setPadding(dp(Tokens.Space.xl), 0, dp(Tokens.Space.xl), 0)
-    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    if (actions.isEmpty()) {
-        row.addView(space(dp(Sizing.TOP_CIRCLE_DP.toFloat()), 1))
-    } else {
-        for (a in actions) row.addView(a, LinearLayout.LayoutParams(dp(Sizing.TOP_CIRCLE_DP.toFloat()), dp(Sizing.TOP_CIRCLE_DP.toFloat())))
-    }
-    return row
 }
 
-// Top row variant with a custom left circle (home: new text).
+// Top row variant with custom circles (home: settings on the right).
 fun MainActivity.makeTopBarCustom(title: String, left: View?, right: View?): LinearLayout {
-    val row = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        layoutDirection = uiLayoutDirection()
-        setPadding(dp(Tokens.Space.page), 0, dp(Tokens.Space.page), 0)
-    }
-    if (left != null) row.addView(left, LinearLayout.LayoutParams(dp(Sizing.TOP_CIRCLE_DP.toFloat()), dp(Sizing.TOP_CIRCLE_DP.toFloat())))
-    else row.addView(space(dp(Sizing.TOP_CIRCLE_DP.toFloat()), 1))
+    val row = topRow()
+    fun side(view: View?) = row.addView(
+        view ?: space(1, 1), topCircleParams())
+    side(left)
     row.addView(tv(bidi(title), Tokens.Type.title, pal.text, bold = true, gravity = Gravity.CENTER).apply {
         maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE
+        a11yHeading()
         // Title lives BETWEEN the circles: gap both sides, never
         // running under them (long Hebrew DOCX name screenshot).
         setPadding(dp(Tokens.Space.xl), 0, dp(Tokens.Space.xl), 0)
     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    if (right != null) row.addView(right, LinearLayout.LayoutParams(dp(Sizing.TOP_CIRCLE_DP.toFloat()), dp(Sizing.TOP_CIRCLE_DP.toFloat())))
-    else row.addView(space(dp(Sizing.TOP_CIRCLE_DP.toFloat()), 1))
+    side(right)
     return row
 }
 
@@ -199,29 +197,23 @@ fun MainActivity.makeTopBarCustom(title: String, left: View?, right: View?): Lin
 // LinearLayout + layoutDirection mirrors it in Hebrew RTL: circle
 // and title move to the right, chevron flips to point right.
 fun MainActivity.makeSubpageTopBar(title: String, back: () -> Unit): LinearLayout {
-    val row = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        layoutDirection = uiLayoutDirection()
-        setPadding(dp(Tokens.Space.page), 0, dp(Tokens.Space.page), 0)
-    }
+    val row = topRow()
     val btn = iconButton("chevL", Strings["back"], iconDp = Tokens.Icon.chevron) { back() }
     if (Strings.hebrew) btn.rotationY = 180f
-    row.addView(btn, LinearLayout.LayoutParams(
-        dp(Sizing.TOP_CIRCLE_DP.toFloat()), dp(Sizing.TOP_CIRCLE_DP.toFloat())))
+    row.addView(btn, topCircleParams())
     row.addView(space(dp(Tokens.Space.xxxl), 1))
     row.addView(tv(title, Tokens.Type.headline, pal.text, bold = false).apply {
         maxLines = 1; ellipsize = TextUtils.TruncateAt.END
-        setPadding(0, 0, dp(Tokens.Space.xl), 0)
+        a11yHeading()
+        setPaddingRelative(0, 0, dp(Tokens.Space.xl), 0)
     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     return row
 }
 
-/**
- * Clean search like the user reference: long grey pill input
- * (sampled surface + stroke, search icon inside start, grey
- * placeholder) and X as a SEPARATE grey circle outside the input.
- */
-fun MainActivity.searchPillRow(input: android.widget.EditText, onClose: () -> Unit): LinearLayout {
+/** Rounded grey search input (sampled surface + stroke): icon at the
+ *  start, [input], optional [count] at the end. Mirrors in RTL. */
+private fun MainActivity.searchPill(input: android.widget.EditText,
+                                    count: TextView? = null): LinearLayout {
     input.setTextColor(pal.text); input.setHintTextColor(pal.placeholder)
     input.setBackgroundColor(Tokens.transparent)
     // Placeholder/cursor/typed text start at the UI start side in
@@ -230,6 +222,8 @@ fun MainActivity.searchPillRow(input: android.widget.EditText, onClose: () -> Un
     input.textDirection = uiTextDirection()
     input.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
     input.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+    // Whole pill height is the touch target.
+    input.minimumHeight = dp(Tokens.Size.touchMin.toFloat())
     val pill = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         layoutDirection = uiLayoutDirection()
@@ -242,23 +236,26 @@ fun MainActivity.searchPillRow(input: android.widget.EditText, onClose: () -> Un
     pill.addView(IconView(this, "search", pal.text),
         LinearLayout.LayoutParams(dp(Tokens.Icon.pill), dp(Tokens.Icon.pill))
             .apply { marginEnd = dp(Tokens.Space.xl) })
-    (input.parent as? ViewGroup)?.removeView(input)
     pill.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    if (count != null) {
+        count.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        pill.addView(count, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { marginStart = dp(Tokens.Space.md) })
+    }
+    return pill
+}
+
+/** Search on a list: pill plus X as a SEPARATE circle outside it. */
+fun MainActivity.searchPillRow(input: android.widget.EditText, onClose: () -> Unit): LinearLayout {
     val row = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         layoutDirection = uiLayoutDirection()
     }
-    row.addView(pill, LinearLayout.LayoutParams(0, dp(Sizing.PILL_HEIGHT_DP.toFloat()), 1f))
+    row.addView(searchPill(input), LinearLayout.LayoutParams(0, dp(Sizing.PILL_HEIGHT_DP.toFloat()), 1f))
     row.addView(space(dp(Tokens.Space.xl), 1))
-    val xCircle = FrameLayout(this).apply {
-        background = circleBg()
-        m3Button(Strings["cancel"])
-        addView(IconView(this@searchPillRow, "close", pal.text),
-            FrameLayout.LayoutParams(dp(Tokens.Icon.pill), dp(Tokens.Icon.pill), Gravity.CENTER))
-        pressSpring()
-        setOnClickListener { onClose() }
-    }
-    row.addView(xCircle, LinearLayout.LayoutParams(
+    row.addView(iconButton("close", Strings["clear"], iconDp = Tokens.Icon.pill,
+        onClick = onClose), LinearLayout.LayoutParams(
         dp(Sizing.PILL_HEIGHT_DP.toFloat()), dp(Sizing.PILL_HEIGHT_DP.toFloat())))
     return row
 }
@@ -273,39 +270,9 @@ fun MainActivity.searchPillRow(input: android.widget.EditText, onClose: () -> Un
 fun MainActivity.searchModeBar(input: android.widget.EditText, count: TextView,
                   prev: () -> Unit, next: () -> Unit,
                   onClose: () -> Unit): LinearLayout {
-    input.setTextColor(pal.text); input.setHintTextColor(pal.placeholder)
-    input.setBackgroundColor(Tokens.transparent)
-    input.layoutDirection = uiLayoutDirection()
-    input.textDirection = uiTextDirection()
-    input.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
-    input.gravity = Gravity.START or Gravity.CENTER_VERTICAL
     fun circle(icon: String, desc: String, action: () -> Unit): FrameLayout =
-        FrameLayout(this).apply {
-            background = circleBg()
-            m3Button(desc)
-            addView(IconView(this@searchModeBar, icon, pal.text),
-                FrameLayout.LayoutParams(dp(Tokens.Icon.pill), dp(Tokens.Icon.pill), Gravity.CENTER))
-            pressSpring()
-            setOnClickListener { action() }
-        }
-    val pill = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        layoutDirection = uiLayoutDirection()
-        setPadding(dp(Tokens.Space.page), 0, dp(Tokens.Space.page), 0)
-        background = GradientDrawable().apply {
-            cornerRadius = dpF(Tokens.Radius.pill); setColor(pal.surface)
-            setStroke(dp(Tokens.Space.hairline), pal.searchStroke)
-        }
-    }
-    pill.addView(IconView(this, "search", pal.text),
-        LinearLayout.LayoutParams(dp(Tokens.Icon.pill), dp(Tokens.Icon.pill))
-            .apply { marginEnd = dp(Tokens.Space.xl) })
-    (input.parent as? ViewGroup)?.removeView(input)
-    pill.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    (count.parent as? ViewGroup)?.removeView(count)
-    pill.addView(count, LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        .apply { marginStart = dp(Tokens.Space.md) })
+        iconButton(icon, desc, iconDp = Tokens.Icon.pill, onClick = action)
+    val pill = searchPill(input, count)
     val circleSize = dp(Tokens.Size.touchMin.toFloat())
     val row1 = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL

@@ -50,6 +50,18 @@ fun MainActivity.fileMeta(uri: Uri): Pair<Long, Long> {
     return size to mtime
 }
 
+/** The exported activity opens with our identity, so a file path into
+ *  our own storage from another app is refused (UriPolicy). */
+fun MainActivity.mayOpen(uri: Uri): Boolean {
+    if (uri.scheme != "file") return UriPolicy.allowed(uri.scheme, null, emptyList())
+    return try {
+        val privateDirs = listOf(dataDir,
+            createDeviceProtectedStorageContext().dataDir).map { it.canonicalPath }
+        UriPolicy.allowed("file", java.io.File(uri.path ?: "").canonicalPath,
+            privateDirs)
+    } catch (e: Exception) { false }
+}
+
 /** Persistable grant, off the UI thread (provider IPC). */
 fun MainActivity.takePersistable(uri: Uri, flags: Int) {
     val take = flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or
@@ -128,6 +140,8 @@ fun MainActivity.streamText(uri: Uri, name: String, result: Detect.Result,
                         val part = carry.copyOf(cut)
                         carry = carry.copyOfRange(cut, carry.size)
                         val textPart = String(part, charset)
+                        if (LossyDecode.isLossy(part, result.charset, textPart))
+                            pending.lossy = true
                         if (!shown) {
                             shown = true
                             pending.shown = true
@@ -214,6 +228,11 @@ fun MainActivity.openUri(uri: Uri, grantFlags: Int = 0) {
     onBackAction = { cancelOpen(gen); true }
     io.execute {
         try {
+            if (!mayOpen(uri)) {
+                ui.post { failOpen(gen, Strings["unsupported"],
+                    Strings["unsupportedBody"]) }
+                return@execute
+            }
             val name = displayName(uri)
             val mime = try { contentResolver.getType(uri) } catch (e: Exception) { null }
             val size = fileSize(uri)
@@ -289,8 +308,11 @@ fun MainActivity.openUri(uri: Uri, grantFlags: Int = 0) {
                     else readAllProgress(uri, LoadPolicy.TEXT_CAP_BYTES, size, gen)
                     if (all.isEmpty() && size > 0) throw IllegalStateException(
                         "File could not be read (empty read)")
+                    // Whole file known now: a charset guessed from the
+                    // head is corrected before anything is shown.
+                    val checked = Detect.recheckCharset(result, all)
                     ui.post { if (gen == openGeneration)
-                        dispatchOpen(uri, name, result, all) }
+                        dispatchOpen(uri, name, checked, all) }
                 }
                 result.kind == Detect.Kind.RTF ||
                     result.kind.name.startsWith("LEGACY") -> {

@@ -48,6 +48,9 @@ fun MainActivity.restoreState(state: Bundle): Boolean {
             "appearance" -> { showAppearance(); true }
             "language" -> { showLanguage(); true }
             "encoding" -> { showEncoding(); true }
+            "whatsNew" -> { showWhatsNew(); true }
+            "helpCenter" -> { showHelpCenter(); true }
+            "legal" -> { showLegal(); true }
             "pdf" -> {
                 val uri = state.getString("uri")?.let { Uri.parse(it) }
                     ?: return false
@@ -58,7 +61,11 @@ fun MainActivity.restoreState(state: Bundle): Boolean {
             "office" -> {
                 val uri = state.getString("uri")?.let { Uri.parse(it) }
                     ?: return false
-                openUri(uri)
+                pendingOfficeView = state
+                val held = carriedOffice
+                if (held != null) buildOfficeScreen(uri,
+                    state.getString("name") ?: "", held.first, held.second)
+                else openUri(uri)
                 true
             }
             "editor" -> {
@@ -92,6 +99,7 @@ fun MainActivity.restoreState(state: Bundle): Boolean {
                             restoredCursor = state.getInt("cursor", 0),
                             restoredPreview = state.getBoolean("preview"),
                             restoredBrandNew = brandNew,
+                            restoredLossy = state.getBoolean("lossy"),
                             bytesCharset = DraftTransport
                                 .decodeCharsetFor(
                                     state.getString("textEncoding")))

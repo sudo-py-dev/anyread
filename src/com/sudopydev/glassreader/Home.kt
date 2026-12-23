@@ -1,10 +1,12 @@
 package com.sudopydev.glassreader
 
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.EditText
@@ -13,6 +15,7 @@ import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.abs
 
 /** One distinct icon per file type (FileIcons, unit-tested). */
 fun MainActivity.kindIcon(kind: Detect.Kind): String = FileIcons.iconFor(kind)
@@ -21,7 +24,7 @@ fun MainActivity.showHome() {
     val myHomeGeneration = ++homeGeneration
     onBackAction = null
     hideKeyboard()
-    val recents = recents()
+    var recents = recents()
 
     // M3: New text lives once, as the labeled tonal button below;
     // the top bar keeps one tonal icon button (settings). No
@@ -110,18 +113,7 @@ fun MainActivity.showHome() {
     })
     col.addView(header)
 
-    val card = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        background = GradientDrawable().apply {
-            cornerRadius = dpF(Tokens.Radius.card); setColor(pal.surface)
-        }
-        clipToOutline = true
-        outlineProvider = object : android.view.ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: android.graphics.Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, dpF(Tokens.Radius.card))
-            }
-        }
-    }
+    val card = groupCard(clip = true)
 
     // Rows render in batches: first batch instant, more appended as
     // the user scrolls near the bottom. One icon per row (by file
@@ -129,17 +121,23 @@ fun MainActivity.showHome() {
     val dateFormat = DateFormat.getDateInstance(DateFormat.MEDIUM)
     var shownRows: List<Recent> = emptyList()
     var renderedRows = 0
-    var rowGeneration = 0
+    var filterText = ""
     val staleUris = HashSet<String>()
+    lateinit var removeRow: (String) -> Unit
 
     fun buildRow(recent: Recent, index: Int, total: Int): View {
         val kind = try { Detect.Kind.valueOf(recent.kind) } catch (e: Exception) { Detect.Kind.TEXT }
+        val meta = kind.label + "  ·  " + dateFormat.format(Date(recent.time)) +
+            if (!kind.editable) "  ·  " + Strings["readOnly"] else ""
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(Tokens.Space.xxl), dp(Tokens.Space.xl), dp(Tokens.Space.xxl), dp(Tokens.Space.xl))
             minimumHeight = dp(Tokens.Size.touchMin.toFloat())
             background = stateLayerBg(Tokens.Space.hairline)
-            m3Button(recent.name); tooltipText = null
+            // Type, date and read-only state are part of what is read.
+            m3Button(recent.name + ", " + meta +
+                if (recent.uri in staleUris) ", " + Strings["missing"] else "")
+            tooltipText = null
             if (recent.uri in staleUris) alpha = Tokens.Alpha.disabled + 0.18f
         }
         // The ONE icon: bare glyph, no square tile behind it.
@@ -150,8 +148,6 @@ fun MainActivity.showHome() {
         texts.addView(tv(bidi(recent.name), Tokens.Type.label, pal.text).apply {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.MIDDLE
         })
-        val meta = kind.label + "  ·  " + dateFormat.format(Date(recent.time)) +
-            if (!kind.editable) "  ·  " + Strings["readOnly"] else ""
         texts.addView(tv(meta, Tokens.Type.small, pal.text2).apply {
             setPadding(0, dp(Tokens.Space.micro), 0, 0); maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -160,7 +156,7 @@ fun MainActivity.showHome() {
         row.setOnClickListener {
             if (recent.uri in staleUris) {
                 showDialog(Strings["unsupported"], Strings["fileGone"],
-                    Strings["remove"], { removeRecent(recent.uri); showHome() },
+                    Strings["remove"], { removeRow(recent.uri) },
                     danger = true)
             } else openUri(Uri.parse(recent.uri))
         }
@@ -168,35 +164,12 @@ fun MainActivity.showHome() {
             showMenu(row, listOf(
                 MenuItem(Strings["open"], "file") { openUri(Uri.parse(recent.uri)) },
                 MenuItem(Strings["remove"], "trash", danger = true) {
-                    removeRecent(recent.uri); showHome()
+                    removeRow(recent.uri)
                 }
             ))
             true
         }
-        var downX = 0f; var swiped = false
-        row.setOnTouchListener { v, e ->
-            when (e.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> { downX = e.x; swiped = false; false }
-                android.view.MotionEvent.ACTION_MOVE -> {
-                    val dx = e.x - downX
-                    if (kotlin.math.abs(dx) > dp(Tokens.Space.section)) {
-                        swiped = true
-                        v.translationX = dx
-                        v.alpha = 1f - (kotlin.math.abs(dx) / dp(Tokens.Motion.swipeFadeDp)).coerceIn(0f, 0.6f)
-                        true
-                    } else false
-                }
-                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                    if (swiped && kotlin.math.abs(e.x - downX) > dp(Tokens.Motion.swipeRemoveDp)) {
-                        removeRecent(recent.uri); showHome()
-                    } else if (swiped) {
-                        v.animate().translationX(0f).alpha(1f).setDuration(Tokens.Motion.swipeReturnMs).start()
-                    }
-                    swiped
-                }
-                else -> false
-            }
-        }
+        swipeToRemove(row) { removeRow(recent.uri) }
         val holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         holder.addView(row, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -209,8 +182,8 @@ fun MainActivity.showHome() {
         return holder
     }
 
-    fun appendBatch() {
-        val end = minOf(renderedRows + LoadPolicy.HOME_BATCH, shownRows.size)
+    fun appendBatch(count: Int = LoadPolicy.HOME_BATCH) {
+        val end = minOf(renderedRows + count, shownRows.size)
         while (renderedRows < end) {
             card.addView(buildRow(shownRows[renderedRows], renderedRows, shownRows.size))
             renderedRows++
@@ -218,7 +191,10 @@ fun MainActivity.showHome() {
     }
 
     fun renderRows(filter: String) {
-        rowGeneration++
+        // Same list again (a row left, a file went missing): keep as many
+        // rows as were there, or the page would jump back up.
+        val keep = if (filter == filterText) renderedRows else 0
+        filterText = filter
         card.removeAllViews()
         shownRows = recents.filter {
             filter.isBlank() || it.name.contains(filter, ignoreCase = true)
@@ -230,28 +206,24 @@ fun MainActivity.showHome() {
             })
             return
         }
-        appendBatch()
+        appendBatch(maxOf(keep, LoadPolicy.HOME_BATCH))
+    }
+    removeRow = { uri ->
+        removeRecent(uri)
+        recents = recents()
+        if (recents.isEmpty()) showHome() else renderRows(filterText)
     }
 
     // Stale-recent check off the UI thread: dim rows whose file is
     // gone; never block home render on provider queries.
     fun checkStale() {
-        val gen = rowGeneration
-        val homeGen = myHomeGeneration
         val snapshot = recents
         io.execute {
-            val gone = HashSet<String>()
-            for (r in snapshot) {
-                val ok = try {
-                    contentResolver.openFileDescriptor(Uri.parse(r.uri), "r")?.use { true } ?: false
-                } catch (e: Exception) { false }
-                if (!ok) gone.add(r.uri)
-            }
+            val gone = snapshot.map { it.uri }.filter { isGone(Uri.parse(it)) }
             if (gone.isNotEmpty()) ui.post {
-                if (currentScreen == "home" && gen == rowGeneration &&
-                    homeGen == homeGeneration) {
-                    staleUris.clear(); staleUris.addAll(gone)
-                    renderRows("")
+                if (currentScreen == "home" && myHomeGeneration == homeGeneration) {
+                    staleUris.addAll(gone)
+                    renderRows(filterText)
                 }
             }
         }
@@ -268,7 +240,7 @@ fun MainActivity.showHome() {
             var debounce: Runnable? = null
             addTextChangedListener(simpleWatcher {
                 debounce?.let { ui.removeCallbacks(it) }
-                debounce = Runnable { renderRows(text.toString()) }
+                debounce = Runnable { renderRows(text.toString().trim()) }
                 ui.postDelayed(debounce!!, 150)
             })
             setOnEditorActionListener { _, actionId, _ ->
@@ -297,6 +269,57 @@ fun MainActivity.showHome() {
         Gravity.BOTTOM or Gravity.END)
     stateProvider = { android.os.Bundle().apply { putString("screen", "home") } }
     checkStale()
+}
+
+/** Is the file behind a recent entry certainly gone? Metadata only:
+ *  opening it would make a cloud provider download every recent file.
+ *  A provider that can't answer is not evidence. IO thread only. */
+fun MainActivity.isGone(uri: Uri): Boolean = try {
+    if (uri.scheme == "file") !java.io.File(uri.path ?: "").exists()
+    else contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME),
+        null, null, null)?.use { it.count == 0 } ?: true
+} catch (e: UnsupportedOperationException) { false }
+catch (e: Exception) { true } // no permission, or the document is gone
+
+/** Horizontal swipe on a list row. Tracks the finger on screen (the row
+ *  moves with it), takes over from scrolling and long-press only once
+ *  clearly sideways, and removes on release, never on a cancel. */
+private fun MainActivity.swipeToRemove(row: View, onRemove: () -> Unit) {
+    val slop = ViewConfiguration.get(this).scaledTouchSlop
+    var downX = 0f; var downY = 0f; var swiping = false
+    fun settle(v: View) {
+        v.animate().translationX(0f).alpha(1f)
+            .setDuration(Tokens.Motion.swipeReturnMs).start()
+    }
+    row.setOnTouchListener { v, e ->
+        val dx = e.rawX - downX
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = e.rawX; downY = e.rawY; swiping = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!swiping && abs(dx) > 2 * slop &&
+                    abs(dx) > 2 * abs(e.rawY - downY)) {
+                    swiping = true
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                    // Ends the press: no click, no long-press menu.
+                    val cancel = MotionEvent.obtain(e)
+                    cancel.action = MotionEvent.ACTION_CANCEL
+                    v.onTouchEvent(cancel)
+                    cancel.recycle()
+                }
+                if (swiping) {
+                    v.translationX = dx
+                    v.alpha = 1f - (abs(dx) / dp(Tokens.Motion.swipeFadeDp)).coerceIn(0f, 0.6f)
+                }
+            }
+            MotionEvent.ACTION_UP -> if (swiping) {
+                if (abs(dx) > dp(Tokens.Motion.swipeRemoveDp)) onRemove() else settle(v)
+            }
+            MotionEvent.ACTION_CANCEL -> if (swiping) settle(v)
+        }
+        swiping
+    }
 }
 
 fun MainActivity.newTextFile() {

@@ -10,11 +10,16 @@ object Office {
     sealed class Block
     data class Heading(val level: Int, val runs: List<Run>) : Block()
     data class Para(val runs: List<Run>, val bullet: Boolean = false) : Block()
-    data class Table(val rows: List<List<String>>) : Block()
-    data class Sheet(val name: String, val rows: List<List<String>>) : Block()
+    /** [truncated]: rows or columns past the caps were left out, which
+     *  the viewer must say. */
+    data class Table(val rows: List<List<String>>,
+                     val truncated: Boolean = false) : Block()
+    data class Sheet(val name: String, val rows: List<List<String>>,
+                     val truncated: Boolean = false) : Block()
     data class Slide(val index: Int, val title: String, val lines: List<String>) : Block()
 
-    data class Doc(val blocks: List<Block>, val note: String? = null) {
+    data class Doc(val blocks: List<Block>, val note: String? = null,
+                   val truncated: Boolean = false) {
         fun plainText(): String = buildString {
             for (b in blocks) when (b) {
                 is Heading -> appendLine(b.runs.joinToString("") { it.text })
@@ -25,6 +30,10 @@ object Office {
             }
         }
     }
+
+    private fun textOnly(blocks: List<Block>, note: String? = null) = Doc(
+        blocks.ifEmpty { listOf(Para(listOf(Run(Strings["noReadableText"])))) },
+        note, truncated = blocks.size >= OfficeCaps.MAX_BLOCKS)
 
     class ParseException(msg: String) : Exception(msg)
 
@@ -132,7 +141,7 @@ object Office {
                        cancelled: () -> Boolean = { false }): Doc {
         val xml = parts["word/document.xml"]?.toString(Charsets.UTF_8)
             ?: throw ParseException("Word document is missing its main part")
-        return Doc(parseWordBody(xml, cancelled))
+        return textOnly(parseWordBody(xml, cancelled))
     }
 
     private fun parseWordBody(xml: String, cancelled: () -> Boolean = { false }): List<Block> {
@@ -147,13 +156,14 @@ object Office {
             consumedUntil = m.range.last + 1
             if (m.groupValues[1] == "tbl") {
                 val rows = Regex("<(?:\\w+:)?tr$OPEN_ATTRS>(.*?)</(?:\\w+:)?tr>", RegexOption.DOT_MATCHES_ALL)
-                    .findAll(m.groupValues[2]).take(OfficeCaps.MAX_ROWS).map { row ->
+                    .findAll(m.groupValues[2]).take(OfficeCaps.MAX_ROWS + 1).map { row ->
                         Regex("<(?:\\w+:)?tc$OPEN_ATTRS>(.*?)</(?:\\w+:)?tc>", RegexOption.DOT_MATCHES_ALL)
                             .findAll(row.groupValues[1]).take(OfficeCaps.MAX_COLS).map { cell ->
                                 tagText(cell.groupValues[1], "t").joinToString("")
                             }.toList()
                     }.toList()
-                if (rows.isNotEmpty()) blocks.add(Table(rows))
+                if (rows.isNotEmpty()) blocks.add(Table(rows.take(OfficeCaps.MAX_ROWS),
+                    truncated = rows.size > OfficeCaps.MAX_ROWS))
             } else {
                 val pXml = m.groupValues[2]
                 val style = Regex("<(?:\\w+:)?pStyle[^>]*?(?:\\w+:)?val\\s*=\\s*\"([^\"]*)\"")
@@ -170,7 +180,6 @@ object Office {
                 }
             }
         }
-        if (blocks.isEmpty()) blocks.add(Para(listOf(Run("(No readable text in this document)"))))
         return blocks
     }
 
@@ -223,7 +232,7 @@ object Office {
             // Fallback: every worksheet part
             parts.keys.filter { it.startsWith("xl/worksheets/") && it.endsWith(".xml") }
                 .sorted().take(OfficeCaps.MAX_SHEETS).forEachIndexed { i, path ->
-                    sheets.add(Sheet("Sheet ${i + 1}", parseSheetRows(parts[path]!!.toString(Charsets.UTF_8), shared, cancelled)))
+                    sheets.add(parseSheet("Sheet ${i + 1}", parts[path]!!.toString(Charsets.UTF_8), shared, cancelled))
                 }
         } else {
             for (tag in sheetTags.take(OfficeCaps.MAX_SHEETS)) {
@@ -238,47 +247,55 @@ object Office {
                     else -> "xl/$target"
                 }.replace("xl/xl/", "xl/")
                 val xml = parts[path]?.toString(Charsets.UTF_8) ?: continue
-                sheets.add(Sheet(name, parseSheetRows(xml, shared, cancelled)))
+                sheets.add(parseSheet(name, xml, shared, cancelled))
             }
         }
         if (sheets.isEmpty()) throw ParseException("Excel workbook has no readable sheets")
         return Doc(sheets)
     }
 
+    /** Zero-based column of a cell reference, or -1 past the cap. */
     private fun colIndex(ref: String): Int {
         var col = 0
         for (c in ref) {
             if (c.isLetter()) {
                 col = col * 26 + (c.uppercaseChar() - 'A' + 1)
-                if (col > OfficeCaps.MAX_COLS) return OfficeCaps.MAX_COLS - 1
+                if (col > OfficeCaps.MAX_COLS) return -1
             } else break
         }
-        return (col - 1).coerceIn(0, OfficeCaps.MAX_COLS - 1)
+        return maxOf(col - 1, 0)
     }
 
-    private fun parseSheetRows(xml: String, shared: List<String>,
-                               cancelled: () -> Boolean = { false }): List<List<String>> {
+    private fun parseSheet(name: String, xml: String, shared: List<String>,
+                           cancelled: () -> Boolean = { false }): Sheet {
+        var truncated = false
         val rows = ArrayList<List<String>>()
         val rowRe = Regex("<(?:\\w+:)?row($OPEN_ATTRS)>(.*?)</(?:\\w+:)?row>", RegexOption.DOT_MATCHES_ALL)
         val cellRe = Regex("<(?:\\w+:)?c\\s([^>]*[^/>])>(.*?)</(?:\\w+:)?c>|<(?:\\w+:)?c\\s([^>]*)/>", RegexOption.DOT_MATCHES_ALL)
         for (rowM in rowRe.findAll(xml)) {
             if (cancelled()) throw InterruptedException()
-            if (rows.size >= OfficeCaps.MAX_ROWS) break
             // Rows are sparse: r="5" after r="2" means 3 and 4 are blank.
             val rowNumber = attr("<row${rowM.groupValues[1]}>", "r")?.toIntOrNull()
+            if ((rowNumber ?: 0) > OfficeCaps.MAX_ROWS ||
+                rows.size >= OfficeCaps.MAX_ROWS) {
+                // Styled but empty rows past the cap lose nothing.
+                if (!rowM.groupValues[2].contains("v>") &&
+                    !rowM.groupValues[2].contains("t>")) continue
+                truncated = true; break
+            }
             if (rowNumber != null) {
-                if (rowNumber > OfficeCaps.MAX_ROWS) break
                 while (rows.size < rowNumber - 1) rows.add(emptyList())
             }
             val cells = sortedMapOf<Int, String>()
             var nextCol = 0
             var cellCount = 0
             for (cellM in cellRe.findAll(rowM.groupValues[2])) {
-                if (++cellCount > OfficeCaps.MAX_COLS) break
+                if (++cellCount > OfficeCaps.MAX_COLS) { truncated = true; break }
                 val attrs = cellM.groupValues[1].ifEmpty { cellM.groupValues[3] }
                 val inner = cellM.groupValues[2]
                 val ref = attr("<c $attrs>", "r")
                 val col = if (ref != null) colIndex(ref) else nextCol
+                if (col < 0 || col >= OfficeCaps.MAX_COLS) { truncated = true; break }
                 nextCol = col + 1
                 val type = attr("<c $attrs>", "t") ?: "n"
                 val v = tagText(inner, "v").firstOrNull()
@@ -297,7 +314,7 @@ object Office {
             rows.add((0..max).map { cells[it] ?: "" })
         }
         while (rows.isNotEmpty() && rows.last().all { it.isBlank() }) rows.removeAt(rows.size - 1)
-        return rows
+        return Sheet(name, rows, truncated)
     }
 
     /** Excel stores raw doubles: 1E20 must not lose its exponent's
@@ -328,9 +345,9 @@ object Office {
             val paras = Regex("<(?:\\w+:)?p$OPEN_ATTRS>(.*?)</(?:\\w+:)?p>", RegexOption.DOT_MATCHES_ALL)
                 .findAll(xml).map { tagText(it.groupValues[1], "t").joinToString("") }
                 .filter { it.isNotBlank() }.take(500).toList()
-            Slide(i + 1, paras.firstOrNull() ?: "Slide ${i + 1}", paras.drop(1))
+            Slide(i + 1, paras.firstOrNull() ?: "", paras.drop(1))
         }
-        return Doc(slides)
+        return Doc(slides, truncated = slidePaths.size > OfficeCaps.MAX_SLIDES)
     }
 
     // ---------- ODF (odt/ods/odp) ----------
@@ -346,7 +363,7 @@ object Office {
         return when (kind) {
             Detect.Kind.ODS -> Doc(parseOds(xml, cancelled))
             Detect.Kind.ODP -> Doc(parseOdp(xml, cancelled))
-            else -> Doc(parseOdt(xml, cancelled))
+            else -> textOnly(parseOdt(xml, cancelled))
         }
     }
 
@@ -372,11 +389,12 @@ object Office {
             consumed = m.range.last + 1
             if (m.groupValues[4].isNotEmpty() || m.value.startsWith("<table")) {
                 val rows = Regex("<table:table-row$OPEN_ATTRS>(.*?)</table:table-row>", RegexOption.DOT_MATCHES_ALL)
-                    .findAll(m.groupValues[4]).take(OfficeCaps.MAX_ROWS).map { row ->
+                    .findAll(m.groupValues[4]).take(OfficeCaps.MAX_ROWS + 1).map { row ->
                         Regex("<table:(?:covered-)?table-cell$OPEN_ATTRS(?:/>|>(.*?)</table:(?:covered-)?table-cell>)", RegexOption.DOT_MATCHES_ALL)
                             .findAll(row.groupValues[1]).take(OfficeCaps.MAX_COLS).map { odfText(it.groupValues[1]).trim() }.toList()
                     }.toList()
-                if (rows.isNotEmpty()) blocks.add(Table(rows))
+                if (rows.isNotEmpty()) blocks.add(Table(rows.take(OfficeCaps.MAX_ROWS),
+                    truncated = rows.size > OfficeCaps.MAX_ROWS))
             } else {
                 val text = odfText(m.groupValues[3])
                 if (text.isBlank()) continue
@@ -386,7 +404,6 @@ object Office {
                 } else blocks.add(Para(listOf(Run(text))))
             }
         }
-        if (blocks.isEmpty()) blocks.add(Para(listOf(Run("(No readable text in this document)"))))
         return blocks
     }
 
@@ -398,6 +415,7 @@ object Office {
             if (cancelled()) throw InterruptedException()
             val name = attr("<t ${m.groupValues[1]}>", "name") ?: "Sheet ${sheets.size + 1}"
             val rows = ArrayList<List<String>>()
+            var truncated = false
             for (rowM in Regex("<table:table-row($OPEN_ATTRS)(?:/>|>(.*?)</table:table-row>)", RegexOption.DOT_MATCHES_ALL)
                 .findAll(m.groupValues[2])) {
                 val cells = ArrayList<String>()
@@ -413,13 +431,16 @@ object Office {
                 }
                 while (cells.isNotEmpty() && cells.last().isBlank()) cells.removeAt(cells.size - 1)
                 // Repeated (usually blank) rows keep their place.
+                if (rows.size >= OfficeCaps.MAX_ROWS) {
+                    if (cells.isEmpty()) continue
+                    truncated = true; break
+                }
                 val rowRepeat = attr("<r${rowM.groupValues[1]}>", "number-rows-repeated")
                     ?.toIntOrNull()?.coerceAtLeast(1) ?: 1
                 repeat(minOf(rowRepeat, OfficeCaps.MAX_ROWS - rows.size)) { rows.add(cells) }
-                if (rows.size >= OfficeCaps.MAX_ROWS) break
             }
             while (rows.isNotEmpty() && rows.last().isEmpty()) rows.removeAt(rows.size - 1)
-            sheets.add(Sheet(name, rows))
+            sheets.add(Sheet(name, rows, truncated))
         }
         if (sheets.isEmpty()) throw ParseException("Spreadsheet has no readable sheets")
         return sheets
@@ -428,7 +449,7 @@ object Office {
     private fun parseOdp(xml: String, cancelled: () -> Boolean = { false }): List<Slide> {
         val pages = Regex("<draw:page$OPEN_ATTRS>(.*?)</draw:page>", RegexOption.DOT_MATCHES_ALL)
             .findAll(xml).toList()
-        if (pages.isEmpty()) return listOf(Slide(1, "Presentation",
+        if (pages.isEmpty()) return listOf(Slide(1, "",
             Regex("<text:p$OPEN_ATTRS>(.*?)</text:p>", RegexOption.DOT_MATCHES_ALL)
                 .findAll(xml).map { odfText(it.groupValues[1]) }.filter { it.isNotBlank() }.toList()))
         if (cancelled()) throw InterruptedException()
@@ -436,7 +457,7 @@ object Office {
             val lines = Regex("<text:(?:p|h)$OPEN_ATTRS>(.*?)</text:(?:p|h)>", RegexOption.DOT_MATCHES_ALL)
                 .findAll(page.groupValues[1]).map { odfText(it.groupValues[1]) }
                 .filter { it.isNotBlank() }.toList()
-            Slide(i + 1, lines.firstOrNull() ?: "Slide ${i + 1}", lines.drop(1))
+            Slide(i + 1, lines.firstOrNull() ?: "", lines.drop(1))
         }
     }
 
@@ -447,7 +468,7 @@ object Office {
         val text = rtfToText(raw, cancelled)
         val blocks = text.split(Regex("\n{2,}")).map { it.trim() }.filter { it.isNotEmpty() }
             .map { Para(listOf(Run(it))) }
-        return Doc(blocks.ifEmpty { listOf(Para(listOf(Run("(No readable text in this document)")))) })
+        return textOnly(blocks)
     }
 
     fun rtfToText(raw: String, cancelled: () -> Boolean = { false }): String {
@@ -548,11 +569,12 @@ object Office {
                     cancelled: () -> Boolean = { false }): Doc {
         val strings = extractStrings(bytes, cancelled)
         val blocks = strings.chunked(6).map { Para(listOf(Run(it.joinToString("\n")))) }
-        return Doc(
-            blocks.ifEmpty { listOf(Para(listOf(Run("(No readable text could be extracted)")))) },
-            note = "Legacy ${kind.label} format: showing extracted text. " +
-                "Convert to ${if (kind == Detect.Kind.LEGACY_DOC) "DOCX" else if (kind == Detect.Kind.LEGACY_XLS) "XLSX" else "PPTX"} for full layout."
-        )
+        val modern = when (kind) {
+            Detect.Kind.LEGACY_DOC -> "DOCX"
+            Detect.Kind.LEGACY_XLS -> "XLSX"
+            else -> "PPTX"
+        }
+        return textOnly(blocks, Strings["legacyNote"].format(kind.label, modern))
     }
 
     /** Extract readable UTF-16LE and ASCII runs, filtering binary noise. */

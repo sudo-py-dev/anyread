@@ -3,31 +3,33 @@ package com.sudopydev.glassreader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Bundle
 import android.text.Spannable
 import android.text.SpannableStringBuilder
-import android.text.style.BackgroundColorSpan
 import android.text.style.StyleSpan
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 
 fun MainActivity.showOffice(uri: Uri, name: String, result: Detect.Result, bytes: ByteArray) {
     val gen = openGeneration
     setScreen("loading", loadingView(name),
-        makeTopBar(name, "${result.kind.label} · ${Strings["readOnly"]}", { showHome() }, emptyList()),
+        makeTopBar(name, "${result.kind.label} · ${Strings["readOnly"]}", { cancelOpen(gen) }, emptyList()),
         null)
-    onBackAction = { showHome(); true }
+    onBackAction = { cancelOpen(gen); true }
     io.execute {
         try {
             val doc = Office.parse(bytes, result.kind) { gen != openGeneration }
             ui.post {
-                if (gen == openGeneration) {
+                if (gen == openGeneration && !destroyed) {
                     buildOfficeScreen(uri, name, result, doc)
                     addRecent(uri, name, result.kind)
                     openFallbacks = emptyList()
@@ -48,263 +50,408 @@ fun MainActivity.showOffice(uri: Uri, name: String, result: Detect.Result, bytes
     }
 }
 
-fun MainActivity.buildOfficeScreen(
-    uri: Uri, name: String, result: Detect.Result, doc: Office.Doc
-) {
-    var zoom = 1f
-    var sheetIndex = 0
-    val sheets = doc.blocks.filterIsInstance<Office.Sheet>()
-    val textViews = ArrayList<TextView>()
+/** What the office screen shows: flowing text or sheets. */
+private interface OfficeBody {
+    val view: View
+    fun setZoom(zoom: Float)
+    /** Texts to search, off the UI thread. */
+    fun texts(): Sequence<List<String>>
+    fun mark(query: String)
+    fun showHit(hit: OfficeLogic.Hit)
+    fun save(state: Bundle)
+    fun stop() {}
+}
 
-    val contentCol = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(pageMargin(), dp(Tokens.Space.md), pageMargin(), dp(Tokens.Space.section))
+/** Note shown above the content (legacy format, left-out rows). */
+private fun MainActivity.officeNote(text: String, icon: String = "lock"): LinearLayout =
+    LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, dp(Tokens.Space.sm), 0, dp(Tokens.Space.lg))
+        addView(IconView(context, icon, pal.text2),
+            LinearLayout.LayoutParams(dp(Tokens.Space.huge), dp(Tokens.Space.huge)).apply { marginEnd = dp(Tokens.Space.lg) })
+        addView(tv(text, Tokens.Type.smallPlus, pal.text2).apply { setLineSpacing(dpF(Tokens.Space.xs), 1f) },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
-    fun runsText(runs: List<Office.Run>): CharSequence {
-        val sb = SpannableStringBuilder()
+/** Word, presentation, RTF and legacy text: one scrolling column whose
+ *  pieces are created as the reader gets near them. */
+private class DocBody(private val act: MainActivity, private val doc: Office.Doc,
+                      private var zoom: Float, startPiece: Int) : OfficeBody {
+    private val pal = act.pal
+    private val pieces = OfficeLogic.pieces(doc.blocks)
+    private val pieceViews = ArrayList<View>()
+    private val itemViews = ArrayList<List<TextView>>()
+    private val zoomables = ArrayList<(Float) -> Unit>()
+    private val tables = HashMap<Office.Table, Pair<IntArray, TableScroll>>()
+    private var query = ""
+    private var renderGeneration = 0
+    private val column = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(act.pageMargin(), act.dp(Tokens.Space.md), act.pageMargin(), act.dp(Tokens.Space.section))
+    }
+    private val scroll = act.scrollable(act.readingColumn(column))
+    override val view: View get() = scroll
+
+    init {
+        doc.note?.let { column.addView(act.officeNote(it), wide()) }
+        appendBatch()
+        // Every added batch lays out, which asks again until the content
+        // reaches a couple of screens past the viewport.
+        column.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> column.post { fillAhead() } }
+        scroll.setOnScrollChangeListener { _, _, _, _, _ -> fillAhead() }
+        if (startPiece > 0) reach(startPiece) { scroll.scrollTo(0, topOf(pieceViews[it])) }
+    }
+
+    private fun wide() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+    private fun fillAhead() {
+        if (pieceViews.size < pieces.size && scroll.height > 0 &&
+            column.height < scroll.scrollY + 3 * scroll.height) appendBatch()
+    }
+
+    private fun appendBatch() {
+        val end = minOf(pieceViews.size + LoadPolicy.OFFICE_BATCH, pieces.size)
+        while (pieceViews.size < end) {
+            val items = ArrayList<TextView>()
+            val view = render(pieces[pieceViews.size], items)
+            itemViews.add(items); pieceViews.add(view)
+            column.addView(view, wide())
+        }
+        if (end == pieces.size && doc.truncated &&
+            column.findViewWithTag<View>(TRUNCATED) == null)
+            column.addView(act.officeNote(Strings["docTruncated"], "file")
+                .apply { tag = TRUNCATED }, wide())
+    }
+
+    /** Runs [then] once piece [index] exists and is laid out. Adds one
+     *  batch per frame, so a far jump never freezes the screen. */
+    private fun reach(index: Int, then: (Int) -> Unit) {
+        val gen = ++renderGeneration
+        val target = index.coerceIn(0, maxOf(pieces.size - 1, 0))
+        fun step() {
+            if (gen != renderGeneration || pieces.isEmpty()) return
+            if (pieceViews.size > target) { afterLayout { then(target) }; return }
+            appendBatch()
+            scroll.postOnAnimation { step() }
+        }
+        step()
+    }
+
+    private fun afterLayout(action: () -> Unit) {
+        if (!column.isLayoutRequested && column.height > 0) { action(); return }
+        val observer = column.viewTreeObserver
+        observer.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                column.viewTreeObserver.removeOnPreDrawListener(this)
+                action()
+                return true
+            }
+        })
+        column.invalidate()
+    }
+
+    private fun topOf(target: View): Int {
+        var y = 0
+        var v: View? = target
+        while (v != null && v !== scroll.getChildAt(0)) { y += v.top; v = v.parent as? View }
+        return y
+    }
+
+    private fun text(source: CharSequence, size: Float, bold: Boolean = false,
+                     topPad: Float, items: MutableList<TextView>): TextView =
+        act.tv("", size * zoom, pal.text, bold).apply {
+            tag = source // unmarked original for search highlighting
+            text = act.highlighted(source, query)
+            layoutDirection = if (ContentDirection.isRtl(source, Strings.hebrew))
+                View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+            setPadding(0, act.dp(topPad), 0, act.dp(Tokens.Space.xxs))
+            setLineSpacing(act.dpF(Tokens.Space.xs), 1.08f)
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            setTextIsSelectable(true)
+            highlightColor = pal.selection
+            zoomables.add { setTextSize(TypedValue.COMPLEX_UNIT_SP, size * it) }
+            items.add(this)
+        }
+
+    private fun styled(runs: List<Office.Run>, prefix: String = ""): CharSequence {
+        val out = SpannableStringBuilder(prefix)
         for (run in runs) {
-            val start = sb.length
-            sb.append(run.text)
+            val start = out.length
+            out.append(run.text)
             val style = when {
                 run.bold && run.italic -> Typeface.BOLD_ITALIC
                 run.bold -> Typeface.BOLD
                 run.italic -> Typeface.ITALIC
-                else -> Typeface.NORMAL
+                else -> continue
             }
-            if (style != Typeface.NORMAL) {
-                sb.setSpan(StyleSpan(style), start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
+            out.setSpan(StyleSpan(style), start, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        return sb
+        return out
     }
 
-    fun addText(text: CharSequence, size: Float, color: Int, bold: Boolean = false,
-                topPad: Float = 6f, mono: Boolean = false): TextView {
-        val v = tv("", size * zoom, color, bold, mono).apply {
-            this.text = text
-            layoutDirection = if (ContentDirection.isRtl(text, Strings.hebrew))
-                View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-            setPadding(0, dp(topPad), 0, dp(Tokens.Space.xxs))
-            setLineSpacing(dpF(Tokens.Space.xs), 1.08f)
-            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-            setTextIsSelectable(true)
-            highlightColor = pal.selection
-        }
-        textViews.add(v)
-        contentCol.addView(v, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        return v
-    }
-
-    var renderGeneration = 0
-    fun renderBlock(block: Office.Block) {
-            when (block) {
-                is Office.Heading -> {
-                    val size = when (block.level) {
-                        1 -> Tokens.Type.docH1; 2 -> Tokens.Type.docH2
-                        3 -> Tokens.Type.docH3; else -> Tokens.Type.labelPlus
-                    }
-                    addText(runsText(block.runs), size, pal.text, bold = true,
-                        topPad = if (block.level <= 2) Tokens.Space.huge else Tokens.Space.xl)
-                }
-                is Office.Para -> {
-                    val prefix = if (block.bullet) "•  " else ""
-                    val body = runsText(block.runs)
-                    val full = if (prefix.isEmpty()) body
-                    else SpannableStringBuilder(prefix).append(body)
-                    addText(full, Tokens.Type.bodyPlus, pal.text, topPad = Tokens.Space.md)
-                }
-                is Office.Table -> {
-                    val genAtRender = renderGeneration
-                    val grid = tableGrid(block.rows, zoom, textViews) {
-                        genAtRender != renderGeneration
-                    }
-                    contentCol.addView(grid, LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        topMargin = dp(Tokens.Space.xl); bottomMargin = dp(Tokens.Space.md)
-                    })
-                }
-                is Office.Slide -> {
-                    val slideCol = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(0, dp(Tokens.Space.huge), 0, dp(Tokens.Space.sm))
-                    }
-                    slideCol.addView(tv("${Strings["page"]} ${block.index}", Tokens.Type.caption, pal.text3, bold = true).apply {
-                        letterSpacing = 0.08f
-                    })
-                    if (block.title.isNotBlank()) {
-                        slideCol.addView(tv(block.title, Tokens.Type.headline * zoom, pal.text, bold = true).apply {
-                            setPadding(0, dp(Tokens.Space.md), 0, dp(Tokens.Space.xs)); setLineSpacing(dpF(Tokens.Space.xs), 1f)
-                            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-                            setTextIsSelectable(true)
-                        }.also { textViews.add(it) })
-                    }
-                    for (line in block.lines) {
-                        slideCol.addView(tv(line, Tokens.Type.bodyPlus * zoom, pal.text).apply {
-                            setPadding(0, dp(Tokens.Space.fine), 0, dp(Tokens.Space.xxs)); setLineSpacing(dpF(Tokens.Space.xs), 1f)
-                            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-                            setTextIsSelectable(true)
-                        }.also { textViews.add(it) })
-                    }
-                    contentCol.addView(slideCol, LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                    contentCol.addView(View(this).apply { setBackgroundColor(pal.divider) },
-                        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(Tokens.Space.hairline)).apply {
-                            topMargin = dp(Tokens.Space.xxxl)
-                        })
-                }
-                is Office.Sheet -> { /* handled above */ }
-            }
-    }
-
-
-
-    fun renderBlocksBatched(blocks: List<Office.Block>) {
-        val gen = ++renderGeneration
-        var index = 0
-        fun batch() {
-            if (gen != renderGeneration) return
-            val end = minOf(index + LoadPolicy.OFFICE_BATCH, blocks.size)
-            while (index < end) {
-                val block = blocks[index++]
-                renderBlock(block)
-            }
-            if (index < blocks.size) contentCol.postDelayed({ batch() }, 16)
-        }
-        batch()
-    }
-
-    fun render() {
-        renderGeneration++
-        contentCol.removeAllViews()
-        textViews.clear()
-
-        if (doc.note != null) {
-            val note = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(Tokens.Space.sm), 0, dp(Tokens.Space.lg))
-            }
-            note.addView(IconView(this, "lock", pal.text3),
-                LinearLayout.LayoutParams(dp(Tokens.Space.huge), dp(Tokens.Space.huge)).apply { marginEnd = dp(Tokens.Space.lg) })
-            note.addView(tv(doc.note, Tokens.Type.smallPlus, pal.text2).apply { setLineSpacing(dpF(Tokens.Space.xs), 1f) },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            contentCol.addView(note, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    private fun render(piece: OfficeLogic.Piece, items: MutableList<TextView>): View =
+        when (val block = piece.block) {
+            is Office.Heading -> text(styled(block.runs), when (block.level) {
+                1 -> Tokens.Type.docH1; 2 -> Tokens.Type.docH2
+                3 -> Tokens.Type.docH3; else -> Tokens.Type.labelPlus
+            }, bold = true, topPad = if (block.level <= 2) Tokens.Space.huge
+                else Tokens.Space.xl, items = items).apply { a11yHeading() }
+            is Office.Para -> text(styled(block.runs, if (block.bullet) "•  " else ""),
+                Tokens.Type.bodyPlus, topPad = Tokens.Space.md, items = items)
+            is Office.Slide -> slide(block, items)
+            is Office.Table -> table(block, piece, items)
+            is Office.Sheet -> View(act) // sheets have their own body
         }
 
-        if (sheets.isNotEmpty()) {
-            // Sheet tabs
-            if (sheets.size > 1) {
-                val tabs = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    setPadding(dp(Tokens.Space.fine), dp(Tokens.Space.fine), dp(Tokens.Space.fine), dp(Tokens.Space.fine))
-                    background = GradientDrawable().apply {
-                        cornerRadius = dpF(Tokens.Radius.panel); setColor(pal.surface)
-                    }
-                }
-                sheets.forEachIndexed { i, sheet ->
-                    val selected = i == sheetIndex
-                    tabs.addView(tv(sheet.name, Tokens.Type.smallPlus,
-                        if (selected) pal.text else pal.text2, bold = selected,
-                        gravity = Gravity.CENTER).apply {
-                        setPadding(dp(Tokens.Space.xxxl), dp(Tokens.Space.xl), dp(Tokens.Space.xxxl), dp(Tokens.Space.xl))
-                        minimumHeight = dp(Tokens.Size.touchMin.toFloat())
-                        maxLines = 1
-                        m3Button(sheet.name); tooltipText = null
-                        isSelected = selected
-                        if (selected) background = GradientDrawable().apply {
-                            cornerRadius = dpF(Tokens.Radius.tab); setColor(pal.selectedFill)
-                        }
-                        setOnClickListener { sheetIndex = i; render() }
-                    })
-                }
-                val tabScroll = HorizontalScrollView(this).apply {
-                    isHorizontalScrollBarEnabled = false
-                    overScrollMode = View.OVER_SCROLL_NEVER
-                    addView(tabs)
-                }
-                contentCol.addView(tabScroll, LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(Tokens.Space.xxl)
-                })
-            }
-            val sheet = sheets[sheetIndex.coerceIn(0, sheets.size - 1)]
-            val genAtRender = renderGeneration
-            contentCol.addView(sheetGrid(sheet, zoom, textViews) {
-                genAtRender != renderGeneration
+    private fun slide(slide: Office.Slide, items: MutableList<TextView>) =
+        LinearLayout(act).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, act.dp(Tokens.Space.huge), 0, 0)
+            addView(act.tv("${Strings["slide"]} ${slide.index}", Tokens.Type.caption, pal.text2, bold = true).apply {
+                letterSpacing = 0.08f
+                a11yHeading()
             })
+            if (slide.title.isNotBlank()) addView(text(slide.title, Tokens.Type.headline,
+                bold = true, topPad = Tokens.Space.md, items = items), wide())
+            for (line in slide.lines) addView(text(line, Tokens.Type.bodyPlus,
+                topPad = Tokens.Space.fine, items = items), wide())
+            addView(View(act).apply { setBackgroundColor(pal.divider) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, act.dp(Tokens.Space.hairline)).apply {
+                    topMargin = act.dp(Tokens.Space.xxxl)
+                })
+        }
+
+    private fun table(table: Office.Table, piece: OfficeLogic.Piece,
+                      items: MutableList<TextView>): View {
+        val columns = OfficeLogic.columnCount(table.rows)
+        val (widths, group) = tables.getOrPut(table) {
+            act.columnWidths(table.rows, columns) to TableScroll()
+        }
+        val grid = act.inlineTable(table.rows, piece.from until piece.to,
+            widths, zoom) { cell, value, c ->
+            cell.tag = value
+            if (query.isNotEmpty()) cell.text = act.highlighted(value, query)
+            zoomables.add {
+                cell.setTextSize(TypedValue.COMPLEX_UNIT_SP, Tokens.Type.smallPlus * it)
+                cell.layoutParams.width = (widths[c] * it).toInt()
+                cell.requestLayout()
+            }
+            items.add(cell)
+        }
+        if (piece.to == table.rows.size && table.truncated)
+            grid.addView(act.officeNote(Strings["tableTruncated"]
+                .format(OfficeCaps.MAX_ROWS, OfficeCaps.MAX_COLS), "file"))
+        return TablePiece(act, group).apply {
+            layoutDirection = grid.layoutDirection
+            setPadding(0, if (piece.from == 0) act.dp(Tokens.Space.xl) else 0, 0,
+                if (piece.to == table.rows.size) act.dp(Tokens.Space.md) else 0)
+            addView(grid)
+        }
+    }
+
+    private fun firstVisible(): Int = pieceViews.indexOfFirst {
+        topOf(it) + it.height > scroll.scrollY }.coerceAtLeast(0)
+
+    /** Resize in place and keep the line being read where it was. */
+    override fun setZoom(zoom: Float) {
+        val anchor = firstVisible()
+        val view = pieceViews.getOrNull(anchor)
+        val into = if (view == null || view.height == 0) 0f
+            else (scroll.scrollY - topOf(view)).toFloat() / view.height
+        this.zoom = zoom
+        zoomables.forEach { it(zoom) }
+        if (view != null) afterLayout {
+            scroll.scrollTo(0, maxOf(0, topOf(view) + (into * view.height).toInt()))
+        }
+    }
+
+    override fun texts() = pieces.asSequence().map { OfficeLogic.texts(it) }
+
+    override fun mark(query: String) {
+        this.query = query
+        for (items in itemViews) for (item in items) {
+            val next = act.highlighted(item.tag as CharSequence, query)
+            // Untouched views keep the reader's text selection.
+            if (next !== item.tag || item.text.toString() != next.toString() ||
+                hasMark(item)) item.text = next
+        }
+    }
+
+    private fun hasMark(view: TextView): Boolean = (view.text as? android.text.Spanned)
+        ?.getSpans(0, view.length(), android.text.style.BackgroundColorSpan::class.java)
+        ?.isNotEmpty() == true
+
+    override fun showHit(hit: OfficeLogic.Hit) = reach(hit.piece) {
+        val target = itemViews[it].getOrNull(hit.item) ?: pieceViews[it]
+        val y = maxOf(0, topOf(target) - scroll.height / 4)
+        // Far jumps are instant: animating past pages of text is a blur.
+        if (kotlin.math.abs(y - scroll.scrollY) > 2 * scroll.height) scroll.scrollTo(0, y)
+        else scroll.smoothScrollTo(0, y)
+        // Sideways too, when the hit is a table cell off screen.
+        (pieceViews[it] as? TablePiece)?.let { table ->
+            table.scrollTo(maxOf(0, target.left - table.width / 3), 0)
+        }
+    }
+
+    override fun save(state: Bundle) { state.putInt("pos", firstVisible()) }
+    override fun stop() { renderGeneration++ }
+
+    private companion object { const val TRUNCATED = "truncated" }
+}
+
+/** Spreadsheets: tabs on top, one recycled grid under them. */
+private class SheetBody(private val act: MainActivity, private val doc: Office.Doc,
+                        private val sheets: List<Office.Sheet>, private var zoom: Float,
+                        startSheet: Int, startRow: Int,
+                        private val onSheetChanged: () -> Unit) : OfficeBody {
+    private val pal = act.pal
+    private var index = startSheet.coerceIn(0, sheets.size - 1)
+    private var grid: SheetGrid? = null
+    private val tabs = ArrayList<TextView>()
+    private val host = FrameLayout(act)
+    override val view = LinearLayout(act).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(act.pageMargin(), act.topInset() + act.dp(Tokens.Space.md),
+            act.pageMargin(), act.bottomInset())
+    }
+
+    init {
+        doc.note?.let { view.addView(act.officeNote(it)) }
+        if (sheets.size > 1) view.addView(tabRow(), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = act.dp(Tokens.Space.xxl)
+        })
+        view.addView(host, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        show(startRow)
+    }
+
+    private fun tabRow(): View {
+        val row = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = act.uiLayoutDirection()
+            val pad = act.dp(Tokens.Space.fine)
+            setPadding(pad, pad, pad, pad)
+            background = GradientDrawable().apply {
+                cornerRadius = act.dpF(Tokens.Radius.panel); setColor(pal.surface)
+            }
+        }
+        sheets.forEachIndexed { i, sheet ->
+            val tab = act.tv(act.bidi(sheet.name), Tokens.Type.smallPlus, pal.text2,
+                gravity = Gravity.CENTER).apply {
+                setPadding(act.dp(Tokens.Space.xxxl), act.dp(Tokens.Space.xl), act.dp(Tokens.Space.xxxl), act.dp(Tokens.Space.xl))
+                minimumHeight = act.dp(Tokens.Size.touchMin.toFloat())
+                maxLines = 1
+                m3Button(sheet.name); tooltipText = null
+                a11yRole(A11yRole.RADIO) { i == index }
+                setOnClickListener {
+                    if (i != index) { index = i; show(0); onSheetChanged() }
+                }
+            }
+            tabs.add(tab)
+            row.addView(tab)
+        }
+        return HorizontalScrollView(act).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            layoutDirection = act.uiLayoutDirection()
+            addView(row)
+        }
+    }
+
+    private fun show(row: Int) {
+        tabs.forEachIndexed { i, tab ->
+            val selected = i == index
+            tab.setTextColor(if (selected) pal.text else pal.text2)
+            tab.typeface = act.cachedTypeface(mono = false, bold = selected)
+            tab.background = if (selected) GradientDrawable().apply {
+                cornerRadius = act.dpF(Tokens.Radius.tab); setColor(pal.selectedFill)
+            } else null
+        }
+        val sheet = sheets[index]
+        host.removeAllViews()
+        if (OfficeLogic.columnCount(sheet.rows) == 0) {
+            grid = null
+            host.addView(act.tv(Strings["emptySheet"], Tokens.Type.body, pal.text2,
+                gravity = Gravity.CENTER), act.matchParent())
             return
         }
-
-        renderBlocksBatched(doc.blocks)
+        val next = SheetGrid(act, sheet, zoom)
+        grid = next
+        val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        if (sheet.truncated) col.addView(act.officeNote(Strings["tableTruncated"]
+            .format(OfficeCaps.MAX_ROWS, OfficeCaps.MAX_COLS), "file"))
+        col.addView(next.view, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        host.addView(col, act.matchParent())
+        if (row > 0) next.list.setSelection(row)
     }
+
+    override fun setZoom(zoom: Float) { this.zoom = zoom; grid?.setZoom(zoom) }
+
+    override fun texts(): Sequence<List<String>> = sheets[index].rows.asSequence()
+
+    override fun mark(query: String) { grid?.setQuery(query) }
+    override fun showHit(hit: OfficeLogic.Hit) { grid?.showCell(hit.piece, hit.item) }
+    override fun save(state: Bundle) {
+        state.putInt("sheet", index)
+        state.putInt("pos", grid?.list?.firstVisiblePosition ?: 0)
+    }
+}
+
+fun MainActivity.buildOfficeScreen(
+    uri: Uri, name: String, result: Detect.Result, doc: Office.Doc
+) {
+    // Position to return to after a rebuild or process death.
+    val saved = pendingOfficeView?.takeIf { it.getString("uri") == uri.toString() }
+    pendingOfficeView = null
+    var zoomPct = (saved?.getInt("zoomPct", 100) ?: 100).coerceIn(70, 220)
+    var searchAgain: () -> Unit = {}
+    val sheets = doc.blocks.filterIsInstance<Office.Sheet>()
+    val body: OfficeBody = if (sheets.isEmpty())
+        DocBody(this, doc, zoomPct / 100f, saved?.getInt("pos") ?: 0)
+    else SheetBody(this, doc, sheets, zoomPct / 100f,
+        saved?.getInt("sheet") ?: 0, saved?.getInt("pos") ?: 0) { searchAgain() }
 
     // Search
     lateinit var findBar: LinearLayout
-    lateinit var officeContainer: FrameLayout
+    val container = FrameLayout(this)
     val findInput = EditText(this).apply {
         hint = Strings["searchDoc"]; textSize = Tokens.Type.body
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         isSaveEnabled = false; freezesText = false
-        setTextColor(pal.text); setHintTextColor(pal.text3)
-        setBackgroundColor(Tokens.transparent)
         inputType = android.text.InputType.TYPE_CLASS_TEXT or
             android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_FULLSCREEN
         maxLines = 1
     }
     val findCount = tv("", Tokens.Type.small, pal.text2, mono = true)
-    fun openFind() {
-        findBar.visibility = View.VISIBLE
-        bottomBar?.visibility = View.GONE // search replaces the pill
-        if (SearchLayout.rows(screenWidthDp()) == 2)
-            officeContainer.setPadding(0, 0, 0,
-                dp(Tokens.Size.touchMin.toFloat()) + dp(Tokens.Space.md))
-        showKeyboard(findInput)
-    }
-    fun closeFind() {
-        findBar.visibility = View.GONE
-        bottomBar?.visibility = View.VISIBLE
-        officeContainer.setPadding(0, 0, 0, 0)
-        findInput.setText(""); hideKeyboard()
-    }
-    var hitViews: List<TextView> = emptyList()
+    var hits: List<OfficeLogic.Hit> = emptyList()
     var hitIndex = -1
-    lateinit var scrollView: ScrollView
-    fun runSearch() {
-        val q = findInput.text.toString()
-        for (v in textViews) {
-            val s = v.text
-            if (s is Spannable) {
-                s.getSpans(0, s.length, BackgroundColorSpan::class.java)
-                    .forEach { s.removeSpan(it) }
-            }
-        }
-        if (q.isEmpty()) { findCount.text = ""; hitViews = emptyList(); return }
-        var total = 0
-        val hits = ArrayList<TextView>()
-        for (v in textViews) {
-            if (total >= LoadPolicy.FIND_MAX_MATCHES) break
-            val original = v.text
-            val hay = original.toString()
-            var from = 0; var foundHere = false
-            val spannable = if (original is Spannable) original
-            else SpannableStringBuilder(original).also { v.text = it }
-            while (total < LoadPolicy.FIND_MAX_MATCHES) {
-                val idx = hay.indexOf(q, from, ignoreCase = true)
-                if (idx < 0) break
-                spannable.setSpan(BackgroundColorSpan(withAlpha(pal.selection, 170)),
-                    idx, idx + q.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                total++; foundHere = true
-                from = idx + maxOf(q.length, 1)
-            }
-            if (foundHere) hits.add(v)
-        }
-        hitViews = hits
-        hitIndex = if (hits.isEmpty()) -1 else 0
-        findCount.text = if (total == 0) "0" else "$total"
-        if (hits.isNotEmpty()) scrollToView(scrollView, hits[0])
+    var searchGeneration = 0
+    fun showHit(index: Int) {
+        hitIndex = index
+        findCount.text = "${index + 1}/${hits.size}"
+        body.showHit(hits[index])
     }
+    fun runSearch() {
+        val query = findInput.text.toString()
+        val gen = ++searchGeneration
+        body.mark(query)
+        hits = emptyList(); hitIndex = -1
+        if (query.isEmpty()) { findCount.text = ""; return }
+        val texts = body.texts()
+        io.execute {
+            val found = OfficeLogic.find(texts, query)
+            ui.post {
+                if (gen != searchGeneration || currentScreen != "office") return@post
+                hits = found
+                if (found.isEmpty()) findCount.text = "0" else showHit(0)
+            }
+        }
+    }
+    searchAgain = { if (findInput.text.isNotEmpty()) runSearch() }
     var searchDebounce: Runnable? = null
     findInput.addTextChangedListener(simpleWatcher {
         searchDebounce?.let { ui.removeCallbacks(it) }
@@ -312,31 +459,33 @@ fun MainActivity.buildOfficeScreen(
         ui.postDelayed(searchDebounce!!, 200)
     })
     fun jumpHit(delta: Int) {
-        if (hitViews.isNotEmpty()) {
-            hitIndex = (hitIndex + delta + hitViews.size) % hitViews.size
-            scrollToView(scrollView, hitViews[hitIndex])
-        }
+        if (hits.isNotEmpty()) showHit((hitIndex + delta + hits.size) % hits.size)
     }
-    findInput.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH or
-        android.view.inputmethod.EditorInfo.IME_FLAG_NO_FULLSCREEN
+    fun openFind() {
+        findBar.visibility = View.VISIBLE
+        bottomBar?.visibility = View.GONE // search replaces the pill
+        if (SearchLayout.rows(screenWidthDp()) == 2)
+            container.setPadding(0, 0, 0,
+                dp(Tokens.Size.touchMin.toFloat()) + dp(Tokens.Space.md))
+        showKeyboard(findInput)
+    }
+    fun closeFind() {
+        findBar.visibility = View.GONE
+        bottomBar?.visibility = View.VISIBLE
+        container.setPadding(0, 0, 0, 0)
+        findInput.setText(""); hideKeyboard()
+    }
     findInput.setOnEditorActionListener { _, actionId, _ ->
-        if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
-            jumpHit(1); true
-        } else false
+        if (actionId == EditorInfo.IME_ACTION_SEARCH) { jumpHit(1); true } else false
     }
     findBar = searchModeBar(findInput, findCount, { jumpHit(-1) }, { jumpHit(1) }) { closeFind() }
     findBar.visibility = View.GONE
-
-    render()
-    scrollView = scrollable(readingColumn(contentCol))
-    val container = FrameLayout(this)
-    officeContainer = container
-    container.addView(scrollView, matchParent())
-    val findLp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-        ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
-    findLp.setMargins(dp(Tokens.Space.page), 0, dp(Tokens.Space.page),
-        navBarHeight() + dp(Sizing.PILL_BOTTOM_MARGIN_DP.toFloat()))
-    container.addView(findBar, findLp)
+    container.addView(body.view, matchParent())
+    container.addView(findBar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply {
+        setMargins(dp(Tokens.Space.page), 0, dp(Tokens.Space.page),
+            dp(Sizing.PILL_BOTTOM_MARGIN_DP.toFloat()))
+    })
 
     val subtitle = "${result.kind.label} · ${Strings["readOnly"]}" +
         if (result.via == "magic" || result.via == "zip" || result.via == "ole2")
@@ -350,101 +499,39 @@ fun MainActivity.buildOfficeScreen(
         ))
     }
     val top = makeTopBar(name, subtitle, { showHome() }, listOf(moreBtn))
-    val zoomLabel = tv("100%", Tokens.Type.smallPlus, pal.text2, mono = true, gravity = Gravity.CENTER)
+    val zoomLabel = tv("$zoomPct%", Tokens.Type.smallPlus, pal.text2, mono = true, gravity = Gravity.CENTER)
+    zoomLabel.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    fun zoomBy(delta: Int) {
+        val next = (zoomPct + delta).coerceIn(70, 220)
+        if (next == zoomPct) return
+        zoomPct = next
+        zoomLabel.text = "$zoomPct%"
+        body.setZoom(zoomPct / 100f)
+    }
     val bottom = makeBottomBar(listOf(
         bareIcon("search", Strings["find"]) { openFind() },
-        bareIcon("minus", Strings["zoomOut"]) {
-            zoom = (zoom - 0.15f).coerceAtLeast(0.7f)
-            zoomLabel.text = "${(zoom * 100).toInt()}%"
-            render()
-        },
+        bareIcon("minus", Strings["zoomOut"]) { zoomBy(-15) },
         zoomLabel,
-        bareIcon("plus", Strings["zoomIn"]) {
-            zoom = (zoom + 0.15f).coerceAtMost(2.2f)
-            zoomLabel.text = "${(zoom * 100).toInt()}%"
-            render()
-        }
+        bareIcon("plus", Strings["zoomIn"]) { zoomBy(15) }
     ))
     onBackAction = {
-        if (findBar.visibility == View.VISIBLE) { closeFind(); true }
-        else { showHome(); true }
+        if (findBar.visibility == View.VISIBLE) closeFind() else showHome()
+        true
     }
     setScreen("office", container, top, bottom)
-    screenTeardown = { renderGeneration++ } // batch render cancels
+    screenTeardown = {
+        searchGeneration++
+        searchDebounce?.let { ui.removeCallbacks(it) }
+        body.stop()
+    }
     stateProvider = {
-        android.os.Bundle().apply {
+        if (snapshotFullText) carriedOffice = result to doc
+        Bundle().apply {
             putString("screen", "office")
             putString("uri", uri.toString())
             putString("name", name)
+            putInt("zoomPct", zoomPct)
+            body.save(this)
         }
     }
 }
-
-private fun scrollToView(scroll: ScrollView, target: View) {
-    scroll.post {
-        var y = 0
-        var v: View? = target
-        while (v != null && v != scroll) {
-            y += v.top
-            v = v.parent as? View
-        }
-        scroll.smoothScrollTo(0, maxOf(0, y - 160))
-    }
-}
-
-fun MainActivity.tableGrid(rows: List<List<String>>, zoom: Float,
-                           textViews: MutableList<TextView>,
-                           cancelled: () -> Boolean = { false }): View {
-    val table = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    val maxCols = minOf(rows.maxOfOrNull { it.size } ?: 0, OfficeCaps.MAX_COLS)
-    var rendered = 0
-    fun addRows() {
-        if (cancelled()) return // screen left: batch stops
-        val end = minOf(rendered + LoadPolicy.TABLE_BATCH, rows.size)
-        while (rendered < end) {
-            val r = rendered
-            val row = rows[r]
-            rendered++
-        val rowView = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = if (ContentDirection.isRtl(
-                    row.joinToString(" "), Strings.hebrew))
-                View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
-        }
-        for (c in 0 until maxCols) {
-            val cell = tv(row.getOrNull(c) ?: "", Tokens.Type.smallPlus * zoom,
-                if (r == 0) pal.text else pal.text, bold = r == 0).apply {
-                setPadding(dp(Tokens.Space.lg), dp(Tokens.Space.md), dp(Tokens.Space.lg), dp(Tokens.Space.md))
-                minWidth = dp(Tokens.Size.sheetTabMinWidth)
-                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-                setTextIsSelectable(true)
-            }
-            textViews.add(cell)
-            rowView.addView(cell, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        table.addView(rowView)
-        table.addView(View(this).apply { setBackgroundColor(pal.divider) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(Tokens.Space.hairline)))
-        }
-        if (rendered < rows.size) table.postDelayed({ addRows() }, 16)
-    }
-    addRows()
-    return HorizontalScrollView(this).apply {
-        isHorizontalScrollBarEnabled = false
-        overScrollMode = View.OVER_SCROLL_NEVER
-        addView(table)
-    }
-}
-
-fun MainActivity.sheetGrid(sheet: Office.Sheet, zoom: Float,
-                           textViews: MutableList<TextView>,
-                           cancelled: () -> Boolean = { false }): View {
-    if (sheet.rows.isEmpty()) {
-        return tv(Strings["noResults"], Tokens.Type.body, pal.text2, gravity = Gravity.CENTER).apply {
-            setPadding(0, dp(Tokens.Size.dialogPadTop), 0, dp(Tokens.Size.dialogPadTop))
-        }
-    }
-    return tableGrid(sheet.rows, zoom, textViews, cancelled)
-}
-

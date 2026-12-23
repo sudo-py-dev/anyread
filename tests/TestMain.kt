@@ -564,7 +564,7 @@ fun main() {
     check(editor150.contains("pending.onAppend"), "editor appends streamed parts")
     check(editor150.contains("LoadPolicy.TINT_MAX_CHARS"), "tint bounded window")
     check(editor150.contains("FIND_ASYNC_CHARS"), "find async for big text")
-    val office150 = java.io.File("src/com/sudopydev/glassreader/OfficeView.kt").readText()
+    val office150 = moduleSource("OfficeView")
     check(office150.contains("OFFICE_BATCH"), "office blocks batched")
     val pdf150 = java.io.File("src/com/sudopydev/glassreader/PdfView.kt").readText()
     check(pdf150.contains("PDF_CACHE_BYTES"), "pdf cache byte-bounded")
@@ -608,7 +608,7 @@ fun main() {
         "+ button at end-bottom side corner")
     check(home150.contains("tv(bidi(label), Tokens.Type.titlePlus"),
         "language rows bidi-isolated at UI start")
-    check(home150.contains("tv(bidi(value), Tokens.Type.label"),
+    check(home150.contains("tv(act.bidi(value), Tokens.Type.label"),
         "settings values bidi-isolated")
     check(editor150.contains("TEXT_DIRECTION_FIRST_STRONG") &&
         office150.contains("TEXT_DIRECTION_FIRST_STRONG"),
@@ -726,7 +726,8 @@ fun main() {
     check(main153.contains("captureKeyboardTarget") &&
         main153.contains("restoreKeyboard(keyboardTarget)"),
         "dialog/menu keyboard capture+restore")
-    check(main153.split("val keyboardTarget = captureKeyboardTarget()").size == 3,
+    check(main153.contains("val keyboardTarget = act.captureKeyboardTarget()") &&
+        main153.split("= OverlayHost(this, pal.scrim").size == 3,
         "both dialog and menu hide keyboard on open")
     check(main153.contains("restore = false"),
         "action choice does not restore keyboard")
@@ -845,14 +846,15 @@ fun main() {
     try { Office.unzip(mediaZip) { true } }
     catch (e: InterruptedException) { cancelThrew = true }
     check(cancelThrew, "unzip cancellation")
-    // XLSX col cap: cell at column ZZ lands within 64 cols
+    // XLSX col cap: a cell at ZZ never lands under another column
     val xlsxWide = zipOf(
         "xl/workbook.xml" to """<workbook><sheets><sheet name="S" r:id="rId1"/></sheets></workbook>""",
         "xl/_rels/workbook.xml.rels" to """<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>""",
         "xl/worksheets/sheet1.xml" to """<worksheet><sheetData><row><c r="ZZ1" t="inlineStr"><is><t>far</t></is></c></row></sheetData></worksheet>""")
     val wideSheet = Office.parseXlsx(xlsxWide).blocks
         .filterIsInstance<Office.Sheet>().first()
-    check(wideSheet.rows[0].size <= OfficeCaps.MAX_COLS, "xlsx col cap 64")
+    check(wideSheet.rows.all { it.size <= OfficeCaps.MAX_COLS } &&
+        wideSheet.truncated, "xlsx past col 64 left out and said so")
     // RTF depth cap: 5000 nested groups must not blow stack/memory
     val deepRtf = "{\\rtf1 " + "{".repeat(5000) + "hello" + "}".repeat(5000) + "}"
     check(Office.rtfToText(deepRtf).contains("hello"), "rtf deep nesting bounded")
@@ -928,7 +930,7 @@ fun main() {
     val main160 = moduleSource("MainActivity")
     val editor160 = moduleSource("Editor")
     val pdf160 = java.io.File("src/com/sudopydev/glassreader/PdfView.kt").readText()
-    val officeView160 = java.io.File("src/com/sudopydev/glassreader/OfficeView.kt").readText()
+    val officeView160 = moduleSource("OfficeView")
     val glass160 = java.io.File("src/com/sudopydev/glassreader/Glass.kt").readText()
     val manifest160 = java.io.File("AndroidManifest.xml").readText()
     check(main160.contains("onSaveInstanceState") &&

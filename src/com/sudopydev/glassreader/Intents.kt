@@ -14,6 +14,11 @@ fun MainActivity.openExternal(url: String) {
     } catch (e: Exception) { toast(Strings["linkBlocked"]) }
 }
 
+/** Does this intent carry a document (as opposed to a plain launch)? */
+fun MainActivity.opensDocument(intent: Intent): Boolean = intent.action in setOf(
+    Intent.ACTION_VIEW, Intent.ACTION_EDIT,
+    Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)
+
 fun MainActivity.handleIntent(intent: Intent?): Boolean {
     if (intent == null) return false
     return try {

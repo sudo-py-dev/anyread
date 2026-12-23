@@ -12,17 +12,14 @@ import android.widget.LinearLayout
 fun MainActivity.showSupportPage(titleKey: String, bodyKey: String,
                                  githubLink: Boolean) {
     onBackAction = { showSettings(); true }
-    val col = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(pageMargin(), dp(Tokens.Space.block), pageMargin(),
-            dp(Tokens.Space.section))
-    }
+    val col = pageColumn(Tokens.Space.block)
     for (block in Strings[bodyKey].split("\n\n")) {
         val lines = block.split("\n")
         var start = 0
         if (lines.firstOrNull()?.startsWith("## ") == true) {
             col.addView(tv(lines[0].removePrefix("## "),
                 Tokens.Type.labelPlus, pal.text, bold = true).apply {
+                a11yHeading()
                 setPadding(0, dp(Tokens.Space.xxl), 0, dp(Tokens.Space.md))
             })
             start = 1
@@ -48,7 +45,7 @@ fun MainActivity.showSupportPage(titleKey: String, bodyKey: String,
         }
         row.addView(tv(Strings["openGithub"], Tokens.Type.labelPlus, pal.text),
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(IconView(this, "external", pal.text3),
+        row.addView(IconView(this, "external", pal.glyphDim),
             LinearLayout.LayoutParams(dp(Tokens.Space.page), dp(Tokens.Space.page)))
         row.setOnClickListener { openExternal(SupportLinks.REPO) }
         row.pressSpring()
@@ -58,12 +55,7 @@ fun MainActivity.showSupportPage(titleKey: String, bodyKey: String,
             topMargin = dp(Tokens.Space.section)
         })
     }
-    val top = makeSubpageTopBar(Strings[titleKey]) { showSettings() }
-    setScreen(titleKey,
-        scrollable(readingColumn(col),
-            bottomPad = navBarHeight() + dp(Tokens.Space.xxxl)), top, null)
-    stateProvider = { android.os.Bundle().apply {
-        putString("screen", "settings") } }
+    showPage(titleKey, col, makeSubpageTopBar(Strings[titleKey]) { showSettings() })
 }
 
 fun MainActivity.showWhatsNew() =

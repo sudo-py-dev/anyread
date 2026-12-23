@@ -7,6 +7,10 @@ import android.view.ViewGroup
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 
+/** Screens one level below Settings. */
+private val SUBPAGES = setOf("appearance", "language", "encoding",
+    "whatsNew", "helpCenter", "legal")
+
 fun MainActivity.motionEnabled(): Boolean {
     val now = System.currentTimeMillis()
     if (now - motionCacheAt < 2000) return motionCache
@@ -28,7 +32,7 @@ fun MainActivity.exitInterpolator() = PathInterpolator(
 
 fun MainActivity.screenDepth(screen: String): Int = when (screen) {
     "home" -> 0
-    "appearance", "language", "encoding" -> 2
+    in SUBPAGES -> 2
     else -> 1 // settings, editor, pdf, office, loading
 }
 
@@ -42,7 +46,14 @@ fun MainActivity.setScreen(screen: String, view: View, top: View?, bottom: Glass
     screenTeardown = null
     leaveGuard = null
     stateProvider = null
+    saveAsHandler = null
+    // Overlays live above the content host, so remove them explicitly.
+    overlayView?.let { root.removeView(it) }
+    overlayView = null
+    contentHost.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+    contentHost.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
     activeOverlayDismiss = null
+    queuedDialog = null
     screenGeneration++
     val prev = currentScreen
     val animate = motionEnabled() && !suppressNextTransition && !firstScreen &&
@@ -51,8 +62,7 @@ fun MainActivity.setScreen(screen: String, view: View, top: View?, bottom: Glass
     firstScreen = false
     val forward = screenDepth(screen) > screenDepth(prev)
     val back = screenDepth(screen) < screenDepth(prev)
-    val subpage = screen == "appearance" || screen == "language" ||
-        screen == "encoding"
+    val subpage = screen in SUBPAGES
     // Capture outgoing views for the close/back slide-down overlay.
     val oldChildren = ArrayList<View>()
     if (animate && back) {
@@ -65,13 +75,13 @@ fun MainActivity.setScreen(screen: String, view: View, top: View?, bottom: Glass
     contentHost.addView(view, matchParent())
     top?.let {
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(Sizing.TOP_CIRCLE_DP.toFloat()))
-        lp.setMargins(0, statusBarHeight() + dp(Tokens.Space.md), 0, 0)
+        lp.setMargins(0, dp(Tokens.Space.md), 0, 0)
         contentHost.addView(it, lp)
     }
     bottom?.let {
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT, bottomGravity)
-        lp.setMargins(dp(Tokens.Space.page), 0, dp(Tokens.Space.page), navBarHeight() + dp(Sizing.PILL_BOTTOM_MARGIN_DP.toFloat()))
+        lp.setMargins(dp(Tokens.Space.page), 0, dp(Tokens.Space.page), dp(Sizing.PILL_BOTTOM_MARGIN_DP.toFloat()))
         contentHost.addView(it, lp)
     }
 

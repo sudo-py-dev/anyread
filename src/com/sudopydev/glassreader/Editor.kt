@@ -41,6 +41,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
                             restoredCursor: Int = 0,
                             restoredPreview: Boolean = false,
                             restoredBrandNew: Boolean = false,
+                            restoredLossy: Boolean = false,
                             bytesCharset: String? = null) {
     val state = EditorState(uri, name, result.kind, result.charset, result.bom)
     // Encoding conversion (v1.7.0): existing files keep the detected
@@ -85,6 +86,10 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
     if (text.isEmpty() && bytes.isNotEmpty()) {
         text = String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
     }
+    // Bytes this charset can't hold were replaced while decoding, and
+    // saving would make that permanent: the original stays copy-only.
+    var lossy = restoredLossy || (bytesCharset == null &&
+        LossyDecode.isLossy(bytes, decodeCharset, text))
     // Leaked chrome must NEVER become content: loading placeholder
     // (v1.5.3) and percent chip "0%" (v1.7.0) both appeared in New
     // text with dirty + undo on, arriving after creation (autofill/
@@ -104,6 +109,10 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
     if (restoredDirty && !strippedInitial) tracker.forceDirty = true
     if (conversionChoice != null) tracker.forceDirty = true
     state.dirty = tracker.isDirty
+    carriedHistory?.let { (undo, redo) ->
+        state.undoStack.addAll(undo); state.redoStack.addAll(redo)
+        carriedHistory = null
+    }
     var userEdited = (restoredDirty && !strippedInitial) ||
         conversionChoice != null
     var docVersion = 0 // bumped per edit; stale find/preview dies
@@ -480,7 +489,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
     val findLp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
     findLp.setMargins(dp(Tokens.Space.page), 0, dp(Tokens.Space.page),
-        navBarHeight() + dp(Sizing.PILL_BOTTOM_MARGIN_DP.toFloat()))
+        dp(Sizing.PILL_BOTTOM_MARGIN_DP.toFloat()))
     container.addView(findBar, findLp)
 
     // Self-heal: editor must be attached, visible, opaque, correctly
@@ -571,6 +580,8 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
         Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
         bottomMargin = bottomInset() + dp(Tokens.Space.md)
     })
+    fun showLossyNotice() = showDialog(Strings["lossyTitle"],
+        Strings["lossyBody"], Strings["ok"], {}, null)
     var streamingAppend = false
     // Forward refs: stream-error dialog (above) calls save functions
     // declared below; assigned right after their definitions.
@@ -618,6 +629,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
             }
         }
         pending.onAppend = { chunk, isFinal, pct ->
+            if (pending.lossy && !lossy) { lossy = true; showLossyNotice() }
             if (chunk.isNotEmpty()) appendBuffer.append(chunk)
             if (isFinal || appendBuffer.length >= 256 * 1024) {
                 flushAppends(isFinal)
@@ -824,7 +836,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
         saveWatchdog = watchdog
         ui.postDelayed(watchdog, SaveGate.TIMEOUT_MS + 1000)
         try {
-        io.execute {
+        saveExecutor.execute {
             var failure: String? = null
             var unmappable = false
             var verifyFailed = false
@@ -902,7 +914,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
                 // Abandoned (timed out) save finishing late: it must
                 // not mark saved, show dialogs, or release the slot
                 // of a newer save.
-                if (!saveGate.isCurrent(token)) return@post
+                if (destroyed || !saveGate.isCurrent(token)) return@post
                 ui.removeCallbacks(watchdog)
                 // finish() RELEASES the slot (v1.10.1): the queued
                 // save started below requests START, not QUEUED.
@@ -985,13 +997,15 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
 
     fun doSave() {
         if (streamBlocked()) return
-        if (result.binary || streamIncomplete) {
+        // A lossy document that already became its own copy is safe.
+        if (result.binary || streamIncomplete || (lossy && state.uri == uri)) {
             // Protect the original: copy only.
-            showDialog(
-                if (result.binary) Strings["binaryTitle"]
-                else Strings["incompleteTitle"],
-                if (result.binary) Strings["binaryBody"]
-                else Strings["incompleteBody"],
+            val why = when {
+                result.binary -> "binary"
+                streamIncomplete -> "incomplete"
+                else -> "lossy"
+            }
+            showDialog(Strings[why + "Title"], Strings[why + "Body"],
                 Strings["saveCopy"], {
                     createFile(state.name, "text/plain") { saveTo(it, true) }
                 })
@@ -1039,7 +1053,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
             MenuItem(subtitle, "file", header = true) {
                 showDialog(state.name, subtitle + "\n" + countsText(), Strings["ok"], {}, null)
             },
-            MenuItem(Strings["save"] + if (state.dirty) "  \u25CF" else "", "save") { doSave() },
+            MenuItem(Strings["save"], "save", dirty = state.dirty) { doSave() },
             MenuItem(Strings["saveAs"], "file") { doSaveAs() },
             MenuItem(Strings["share"], "share") {
                 if (!streamBlocked()) {
@@ -1050,17 +1064,17 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
                 }
             },
             *(if (state.kind == Detect.Kind.HTML || state.kind == Detect.Kind.SVG)
-                arrayOf(MenuItem(Strings["darkReader"] + if (darkReader) "  ✓" else "", "moon") {
+                arrayOf(MenuItem(Strings["darkReader"], "moon", checked = darkReader) {
                     darkReader = !darkReader
                     if (previewMode) renderPreviewRef()
                 }) else emptyArray()),
-            MenuItem(Strings["wrap"] + if (state.wrap) "  ✓" else "", "wrap") {
+            MenuItem(Strings["wrap"], "wrap", checked = state.wrap) {
                 state.wrap = !state.wrap
                 applyWrap()
                 ensureEditorAttached()
                 gutter.invalidate()
             },
-            MenuItem(Strings["lineNumbers"] + if (cachedLineNumbers) "  ✓" else "", "text") {
+            MenuItem(Strings["lineNumbers"], "text", checked = cachedLineNumbers) {
                 lineNumbers = !cachedLineNumbers
                 cachedLineNumbers = lineNumbers
                 gutter.visibility = if (cachedLineNumbers) View.VISIBLE else View.GONE
@@ -1198,7 +1212,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
     container.addView(previewPill, FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
         Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-        setMargins(dp(Tokens.Space.page), 0, dp(Tokens.Space.page), navBarHeight() + dp(Sizing.PILL_BOTTOM_MARGIN_DP.toFloat()))
+        setMargins(dp(Tokens.Space.page), 0, dp(Tokens.Space.page), dp(Sizing.PILL_BOTTOM_MARGIN_DP.toFloat()))
     })
 
     var segmentedHost: FrameLayout? = null
@@ -1245,6 +1259,7 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
     setScreen("editor", container, top, bottom)
     // Registered AFTER setScreen (which clears the previous screen's):
     leaveGuard = { action -> confirmLeave(action) }
+    saveAsHandler = { target -> saveTo(target, true) }
     screenTeardown = {
         pending?.cancelled = true
         previewGeneration++
@@ -1282,17 +1297,22 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
             putBoolean("preview", previewMode)
             putBoolean("brandNew", isBrandNew)
             putBoolean("userEdited", userEdited)
-            if (!leakedNow && canSnapshot &&
-                RestorePolicy.includeText(dirtyNow, len, state.uri != null))
+            putBoolean("lossy", lossy && state.uri == uri)
+            if (!leakedNow && canSnapshot && (snapshotFullText ||
+                RestorePolicy.includeText(dirtyNow, len, state.uri != null)))
                 putString("text", edit.text.toString())
+            if (snapshotFullText && canSnapshot) carriedHistory =
+                state.undoStack.toList() to state.redoStack.toList()
             putBoolean("lostChanges",
-                RestorePolicy.lostChanges(dirtyNow, len) ||
+                (!snapshotFullText && RestorePolicy.lostChanges(dirtyNow, len)) ||
                     (!canSnapshot && dirtyNow))
         }
     }
     if (result.binary) {
         showDialog(Strings["binaryTitle"], Strings["binaryBody"],
             Strings["ok"], {}, null)
+    } else if (lossy && !restoredLossy) {
+        showLossyNotice()
     } else if (pendingRestoreNotice) {
         pendingRestoreNotice = false
         showDialog(Strings["restoreLostTitle"], Strings["restoreLostBody"],
@@ -1328,6 +1348,10 @@ fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, byte
     // creation) raises the keyboard; tap text to edit an opened file.
     edit.setSelection(restoredCursor.coerceIn(0, edit.text.length))
     edit.scrollTo(0, 0)
+    // Restored document: back to where the user was, not the top.
+    if (restoredCursor > 0) edit.post {
+        edit.bringPointIntoView(edit.selectionStart)
+    }
     if (restoredPreview && previewable) setPreviewMode(true)
     if (isBrandNew) {
         edit.post { showKeyboard(edit) }

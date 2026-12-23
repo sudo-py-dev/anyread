@@ -47,8 +47,8 @@ import kotlin.math.max
 fun MainActivity.showPdf(uri: Uri, name: String, gen: Int = openGeneration,
                          startPage: Int = 0) {
     setScreen("loading", loadingView(name),
-        makeTopBar(name, "PDF · ${Strings["readOnly"]}", { showHome() }, emptyList()), null)
-    onBackAction = { showHome(); true }
+        makeTopBar(name, "PDF · ${Strings["readOnly"]}", { cancelOpen(gen) }, emptyList()), null)
+    onBackAction = { cancelOpen(gen); true }
 
     // All renderer work on the single PDF thread (v1.10.0).
     pdfExecutor.execute {
@@ -94,13 +94,15 @@ fun MainActivity.showPdf(uri: Uri, name: String, gen: Int = openGeneration,
         val pages = pdf.pageCount // read on PDF thread only
         ui.post {
             fun closeOnPdfThread() {
-                pdfExecutor.execute {
+                try { pdfExecutor.execute {
                     breadcrumb("pdf", "close pdf", "pages " + pages)
                     try { pdf.close() } catch (_: Exception) {}
                     try { fileDesc.close() } catch (_: Exception) {}
+                } } catch (_: java.util.concurrent.RejectedExecutionException) {
+                    // Activity gone: the finalizer closes both.
                 }
             }
-            if (gen == openGeneration) {
+            if (gen == openGeneration && !destroyed) {
                 val built = guard("build pdf screen") {
                     buildPdfScreen(uri, name, pdf, fileDesc, pages,
                         startPage); true }
@@ -153,6 +155,7 @@ private fun MainActivity.buildPdfScreen(
     var tileGen = 0
     var zoomAnimator: ValueAnimator? = null
     var flingAnimator: ValueAnimator? = null
+    var pageAnimator: ValueAnimator? = null
 
     val invertFilter = ColorMatrixColorFilter(ColorMatrix(floatArrayOf(
         -1f, 0f, 0f, 0f, 255f,
@@ -451,6 +454,7 @@ private fun MainActivity.buildPdfScreen(
         zoomAnimator?.cancel(); flingAnimator?.cancel()
         tileRunnable?.let { ui.removeCallbacks(it) }
         if (!closed.compareAndSet(false, true)) return
+        pageAnimator?.cancel()
         // Close queued on the PDF thread: serialized after any
         // in-flight native render, never blocks the UI thread.
         try {
@@ -466,6 +470,13 @@ private fun MainActivity.buildPdfScreen(
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 
+    fun updatePageLabel() {
+        pageLabel.text = PdfLogic.indicator(pageIndex, pageCount)
+        // The label is also the go-to-page button: say both.
+        pageLabel.contentDescription = Strings["pageOf"]
+            .format(pageIndex + 1, pageCount) + ", " + Strings["goToPage"]
+    }
+
     var renderFailedShown = false
     fun showPage(index: Int) {
         if (closed.get()) return
@@ -473,7 +484,7 @@ private fun MainActivity.buildPdfScreen(
         pageIndex = index.coerceIn(0, pageCount - 1)
         swipeOffset = 0f
         clearTile()
-        pageLabel.text = PdfLogic.indicator(pageIndex, pageCount)
+        updatePageLabel()
         val targetW = minOf(
             (resources.displayMetrics.widthPixels * 1.6f).toInt(), 1600)
         val cached = cache.get(pageIndex)
@@ -504,8 +515,7 @@ private fun MainActivity.buildPdfScreen(
                     loadingPill.visibility = View.GONE
                     if (displayedPage >= 0) {
                         pageIndex = displayedPage
-                        pageLabel.text =
-                            PdfLogic.indicator(pageIndex, pageCount)
+                        updatePageLabel()
                     }
                 }
             }
@@ -557,6 +567,9 @@ private fun MainActivity.buildPdfScreen(
     }
 
     fun animateSwipeToPage(dir: Int) {
+        // Tapping "next" faster than the slide: land on that page first,
+        // so every tap counts.
+        pageAnimator?.end()
         val target = pageIndex + dir
         if (target !in 0 until pageCount) { animateSwipeBack(); return }
         if (!motionEnabled()) { swipeOffset = 0f; showPage(target); return }
@@ -568,7 +581,7 @@ private fun MainActivity.buildPdfScreen(
             if (Strings.hebrew) -canvas.width.toFloat()
             else canvas.width.toFloat()
         }
-        ValueAnimator.ofFloat(from, to).apply {
+        pageAnimator = ValueAnimator.ofFloat(from, to).apply {
             duration = Tokens.Motion.exitMs
             interpolator = exitInterpolator()
             addUpdateListener { a ->
@@ -577,6 +590,7 @@ private fun MainActivity.buildPdfScreen(
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
+                    pageAnimator = null
                     swipeOffset = 0f
                     showPage(target)
                 }
@@ -644,6 +658,7 @@ private fun MainActivity.buildPdfScreen(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 flingAnimator?.cancel()
+                pageAnimator?.end()
                 lastX = event.x; lastY = event.y
                 downX = event.x; downY = event.y; mode = 0
                 tracker?.recycle()
@@ -692,6 +707,7 @@ private fun MainActivity.buildPdfScreen(
                         val dir = PdfLogic.swipePage(swipeOffset, vx,
                             dpF(Tokens.Motion.pageSwipeDp), Strings.hebrew)
                         if (dir != 0 &&
+                            event.actionMasked == MotionEvent.ACTION_UP &&
                             pageIndex + dir in 0 until pageCount)
                             animateSwipeToPage(dir)
                         else animateSwipeBack()
@@ -764,24 +780,20 @@ private fun MainActivity.buildPdfScreen(
             textSize = Tokens.Type.headline
             setBackgroundColor(Tokens.transparent)
         }
+        input.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        input.minimumHeight = dp(Tokens.Size.touchMin.toFloat())
+        input.setTextColor(pal.text); input.setHintTextColor(pal.text3)
         showDialog(Strings["goToPage"], "", Strings["ok"], {
             val target = input.text.toString().toIntOrNull()
             if (target != null) showPage(target - 1)
-        })
-        val overlay = contentHost.getChildAt(contentHost.childCount - 1)
-            as? FrameLayout
-        val panel = overlay?.getChildAt(0) as? LinearLayout
-        if (panel != null) {
-            input.setTextColor(pal.text); input.setHintTextColor(pal.text3)
-            input.postDelayed({
-                if (input.isAttachedToWindow) showKeyboard(input)
-            }, 260)
-            panel.addView(input, 1, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
+        }, content = input)
+        input.postDelayed({
+            if (input.isAttachedToWindow) { input.selectAll(); showKeyboard(input) }
+        }, Tokens.Motion.dialogMs)
     }
     pageLabel.m3Button(Strings["goToPage"])
+    pageLabel.tooltipText = null
+    pageLabel.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     pageLabel.setOnClickListener { goToPageDialog() }
 
     fun setFit(next: PdfLogic.Fit) {
@@ -795,25 +807,24 @@ private fun MainActivity.buildPdfScreen(
 
     lateinit var moreBtn: FrameLayout
     moreBtn = iconButton("more", Strings["more"]) {
-        fun check(on: Boolean) = if (on) "  ✓" else ""
         showMenu(moreBtn, listOf(
             MenuItem("PDF · ${pageCount} ${Strings["page"]} · " +
                 Strings["readOnly"], "book", header = true) {},
             MenuItem(Strings["goToPage"], "book") { goToPageDialog() },
-            MenuItem(Strings["fitWidth"] +
-                check(fit == PdfLogic.Fit.WIDTH), "wrap") {
+            MenuItem(Strings["fitWidth"], "wrap",
+                checked = fit == PdfLogic.Fit.WIDTH) {
                 setFit(PdfLogic.Fit.WIDTH)
             },
-            MenuItem(Strings["fitPage"] +
-                check(fit == PdfLogic.Fit.PAGE), "fit") {
+            MenuItem(Strings["fitPage"], "fit",
+                checked = fit == PdfLogic.Fit.PAGE) {
                 setFit(PdfLogic.Fit.PAGE)
             },
-            MenuItem(Strings["fitHeight"] +
-                check(fit == PdfLogic.Fit.HEIGHT), "slides") {
+            MenuItem(Strings["fitHeight"], "slides",
+                checked = fit == PdfLogic.Fit.HEIGHT) {
                 setFit(PdfLogic.Fit.HEIGHT)
             },
             MenuItem(Strings["rotateView"], "rotate") { rotateView() },
-            MenuItem(Strings["invert"] + check(invert), "moon") {
+            MenuItem(Strings["invert"], "moon", checked = invert) {
                 invert = !invert
                 prefs.edit().putBoolean("pdfInvert", invert).apply()
                 canvas.invalidate()

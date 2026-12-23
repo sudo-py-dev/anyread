@@ -47,6 +47,7 @@ fun MainActivity.showCrashReport(fromCrash: Boolean,
                     backToSettings: Boolean = false,
                     unclean: Boolean = false) {
     onBackAction = { if (backToSettings) showSettings() else showHome(); true }
+    crashFromSettings = backToSettings
     val log = crashLog()
     val report = CrashReport.latestReport(log)
     val count = CrashReport.reportCount(log)
@@ -173,6 +174,6 @@ fun MainActivity.showCrashReport(fromCrash: Boolean,
         { if (backToSettings) showSettings() else showHome() },
         emptyList())
     setScreen("crash", scrollable(readingColumn(col),
-        bottomPad = navBarHeight() + dp(Tokens.Space.xxxl)), top, null)
+        bottomPad = dp(Tokens.Space.xxxl)), top, null)
     stateProvider = { Bundle().apply { putString("screen", "home") } }
 }

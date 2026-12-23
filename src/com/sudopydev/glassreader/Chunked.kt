@@ -144,6 +144,9 @@ class PendingTextLoad(val totalBytes: Long) {
     /** Stream failed after the editor opened: content is a prefix.
      *  Save-over stays blocked; Save-as-copy keeps the edits. */
     @Volatile var incomplete = false
+    /** A part held bytes the charset can't represent: saving over the
+     *  original would replace them for good. */
+    @Volatile var lossy = false
     @Volatile var shown = false
     @Volatile var loadedBytes = 0L
     /** (chunkText, isFinal, percent) — always called on UI thread. */

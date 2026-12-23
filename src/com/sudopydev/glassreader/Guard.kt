@@ -163,6 +163,16 @@ object MenuAnchor {
         val maxX = maxOf(margin, screenWidth - menuWidth - margin)
         return raw.coerceIn(margin, maxX)
     }
+    /** Top edge: under the anchor when it fits, else above it, else
+     *  wherever the whole menu stays on screen (short landscape). */
+    fun y(anchorTop: Int, anchorHeight: Int, menuHeight: Int,
+          screenHeight: Int, margin: Int, gap: Int): Int {
+        val below = anchorTop + anchorHeight + gap
+        val lowest = maxOf(margin, screenHeight - margin - menuHeight)
+        if (below <= lowest) return below
+        val above = anchorTop - gap - menuHeight
+        return if (above >= margin) above else lowest
+    }
     /** Content width: measured, floored, capped ~280dp, screen-safe. */
     fun width(measured: Int, minW: Int, maxW: Int, screenWidth: Int, margin: Int): Int =
         measured.coerceIn(minOf(minW, maxW),

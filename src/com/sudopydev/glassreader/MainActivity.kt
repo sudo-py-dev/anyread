@@ -23,6 +23,10 @@ class MainActivity : Activity() {
      *  thread-safe, and close must never race or block behind a
      *  native render on the UI thread (v1.10.0 native-crash audit). */
     val pdfExecutor = Executors.newSingleThreadExecutor()
+    /** Saves get their own threads: a write in progress must finish even
+     *  when the activity goes away (io is interrupted then), and one hung
+     *  provider must not block saving a copy elsewhere. */
+    val saveExecutor = Executors.newCachedThreadPool()
     val ui = Handler(Looper.getMainLooper())
     lateinit var root: FrameLayout
     lateinit var contentHost: FrameLayout
@@ -44,6 +48,17 @@ class MainActivity : Activity() {
     /** Current screen's instance-state snapshot (process death /
      *  config-change rebuild). */
     var stateProvider: (() -> Bundle?)? = null
+    /** Current editor's save-as target handler. Outlives the callback of
+     *  a create request when the editor was rebuilt meanwhile. */
+    var saveAsHandler: ((Uri) -> Unit)? = null
+    /** Rebuild in progress: state providers keep the whole text, there is
+     *  no Bundle size limit when the state never leaves memory. */
+    var snapshotFullText = false
+    /** Undo history handed from the old editor to its rebuilt twin. */
+    var carriedHistory: Pair<List<String>, List<String>>? = null
+    /** Parsed document and position handed across an office rebuild. */
+    var carriedOffice: Pair<Detect.Result, Office.Doc>? = null
+    var pendingOfficeView: Bundle? = null
     /** SEND_MULTIPLE remainder: tried in order when an open fails. */
     var openFallbacks: List<Uri> = emptyList()
     var openFallbackFlags = 0
@@ -142,14 +157,8 @@ class MainActivity : Activity() {
         root.addView(contentHost, matchParent())
         setContentView(root)
         installImeInsets()
-        window.statusBarColor = Tokens.transparent
-        window.navigationBarColor = Tokens.transparent
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-                if (pal.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-        root.layoutDirection = if (Strings.hebrew) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        applySystemBars()
+        root.layoutDirection = uiLayoutDirection()
 
         io.execute { Icons.prewarm() } // icon paths parsed once, off UI
         lastConfig = Configuration(resources.configuration)
@@ -174,6 +183,7 @@ class MainActivity : Activity() {
             showCrashReport(fromCrash = true, unclean = true)
             return
         }
+        awaitingSaveAs = savedInstanceState?.getBoolean("awaitingSaveAs") == true
         val restored = savedInstanceState?.getBundle("screenState")
         if (restored != null && guard("restore") { restoreState(restored) } == true) return
         val handled = handleIntent(intent)
@@ -182,6 +192,10 @@ class MainActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        // State is saved before onDestroy: a picker still open now
+        // counts, or its answer finds no editor after process death.
+        outState.putBoolean("awaitingSaveAs",
+            awaitingSaveAs || pendingSaveAs != null)
         try { stateProvider?.invoke()?.let { outState.putBundle("screenState", it) } }
         catch (e: Exception) { /* state too large etc: reopen by intent */ }
     }
@@ -205,12 +219,14 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         destroyed = true
+        openGeneration++ // loads still running deliver nothing
         try { screenTeardown?.invoke() } catch (e: Exception) { }
         screenTeardown = null
         activePending?.cancelled = true
         ui.removeCallbacksAndMessages(null)
         if (isFinishing) clearRunningMarker()
         io.shutdownNow()
+        saveExecutor.shutdown() // a save in flight still completes
         pdfExecutor.shutdown() // queued renderer close still runs
         super.onDestroy()
     }
@@ -227,8 +243,9 @@ class MainActivity : Activity() {
             (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK)
         val fontChanged = old.fontScale != newConfig.fontScale
         val densityChanged = old.densityDpi != newConfig.densityDpi
-        if (uiModeChanged || fontChanged || densityChanged) {
-            // Theme/font/density: rebuild the tree, preserving the
+        val localeChanged = old.locales != newConfig.locales
+        if (uiModeChanged || fontChanged || densityChanged || localeChanged) {
+            // Theme/font/density/language: rebuild the tree, preserving the
             // current document screen (editor text/dirty, PDF page).
             rebuild()
         }
@@ -240,6 +257,8 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Launcher re-tap: nothing to open, so nothing to discard.
+        if (!opensDocument(intent)) return
         setIntent(intent)
         // Dirty editor must confirm before a new file replaces it.
         val guard = leaveGuard
@@ -263,32 +282,38 @@ class MainActivity : Activity() {
         suppressNextTransition = true // theme/language live-apply: no motion, no glitch
         // Capture document state + tear down old screen resources
         // (PDF renderer, WebView) BEFORE the tree is replaced.
-        val docState = if (currentScreen in setOf("editor", "pdf", "office"))
-            try { stateProvider?.invoke() } catch (e: Exception) { null } else null
+        val docState = if (currentScreen in setOf("editor", "pdf", "office")) {
+            snapshotFullText = true
+            try { stateProvider?.invoke() } catch (e: Exception) { null }
+            finally { snapshotFullText = false }
+        } else null
+        // The old editor's callback would save its own, detached text.
+        if (pendingSaveAs != null) { pendingSaveAs = null; awaitingSaveAs = true }
         try { screenTeardown?.invoke() } catch (e: Exception) { }
         screenTeardown = null; leaveGuard = null; stateProvider = null
-        activeOverlayDismiss = null
+        saveAsHandler = null
+        activeOverlayDismiss = null; queuedDialog = null; overlayView = null
         applyLanguage()
         applyTheme()
         root.removeAllViews()
         root.addView(BackgroundView(this, pal), matchParent())
         contentHost = FrameLayout(this)
         root.addView(contentHost, matchParent())
-        root.layoutDirection = if (Strings.hebrew) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        root.layoutDirection = uiLayoutDirection()
         root.requestApplyInsets()
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility =
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-                if (pal.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        applySystemBars()
         when (currentScreen) {
             "settings" -> showSettings()
-            "crash" -> showCrashReport(false)
+            "crash" -> showCrashReport(false, backToSettings = crashFromSettings)
             "appearance" -> showAppearance()
             "language" -> showLanguage()
             "encoding" -> showEncoding()
+            "whatsNew" -> showWhatsNew()
+            "helpCenter" -> showHelpCenter()
+            "legal" -> showLegal()
             "editor", "pdf", "office" -> {
                 if (docState == null || !restoreState(docState)) showHome()
+                carriedHistory = null; carriedOffice = null
             }
             else -> showHome()
         }
@@ -301,14 +326,20 @@ class MainActivity : Activity() {
     var suppressNextTransition = false
     var firstScreen = true
     var activeOverlayDismiss: (() -> Unit)? = null
+    /** The menu/dialog layer on screen, and its title if a dialog. */
+    var overlayView: View? = null
+    var dialogTitle: String? = null
 
     var motionCache = true
     var motionCacheAt = 0L
 
-    var statusBarId = -2
-    var navBarId = -2
-
-    var navInsetPx = -1
+    /** Real bottom system bar inset; the resource dimen overestimates
+     *  gesture navigation. */
+    var navInsetPx = 0
+    /** A dialog requested while another overlay is up, shown after it. */
+    var queuedDialog: (() -> Unit)? = null
+    /** Crash screen was opened from Settings, so Back returns there. */
+    var crashFromSettings = false
 
     // ---------- shared components ----------
 
@@ -346,6 +377,9 @@ class MainActivity : Activity() {
 
     // SAF results
     var pendingSaveAs: ((Uri) -> Unit)? = null
+    /** A create request is out whose callback did not survive (process
+     *  death, rebuild): the restored editor takes the new file. */
+    var awaitingSaveAs = false
 
     @Deprecated("deprecated")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -362,10 +396,16 @@ class MainActivity : Activity() {
                 // Always clear, cancel included: a stale callback must
                 // never fire into a later, unrelated create.
                 val callback = pendingSaveAs
+                    ?: if (awaitingSaveAs) saveAsHandler else null
                 pendingSaveAs = null
+                awaitingSaveAs = false
                 if (resultCode == RESULT_OK) data?.data?.let { uri ->
                     takePersistable(uri, data.flags)
-                    callback?.invoke(uri)
+                    // No editor left to write from: say so, the file
+                    // the picker created is still empty.
+                    if (callback != null) callback(uri)
+                    else showDialog(Strings["saveFailed"],
+                        Strings["saveLostBody"], Strings["ok"], {}, null)
                 }
             }
         }
