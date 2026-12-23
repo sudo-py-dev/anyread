@@ -4,7 +4,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
@@ -48,18 +47,7 @@ private fun MainActivity.editorTextView(content: String): EditText = EditText(th
     // left) while the gutter follows the document majority.
     textDirection = View.TEXT_DIRECTION_FIRST_STRONG
     textAlignment = View.TEXT_ALIGNMENT_GRAVITY
-    if (android.os.Build.VERSION.SDK_INT >= 29) {
-        textCursorDrawable = GradientDrawable().apply {
-            setSize(dp(Tokens.Space.xxs), dp(Tokens.Space.page)); setColor(pal.text)
-        }
-        val handle = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setSize(dp(Tokens.Icon.top), dp(Tokens.Icon.top)); setColor(pal.text)
-        }
-        setTextSelectHandle(handle)
-        setTextSelectHandleLeft(handle)
-        setTextSelectHandleRight(handle)
-    }
+    styleTextMarkers(this)
 }
 
 /** Line numbers synced to the editor's own scroll. A number sits on the
