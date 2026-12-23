@@ -1,17 +1,23 @@
-# AnyRead
+<div align="center">
+  <img src="docs/icon.svg" alt="AnyRead app icon" width="88">
+  <h1>AnyRead</h1>
+  <p><strong>Open almost any document on Android — offline, with zero permissions.</strong></p>
+  <p>Free and open source. Reads PDF, Office, Markdown and HTML files, and edits text and code.<br>For Android 8.0 and newer, in English and Hebrew.</p>
 
-**Open almost any document on Android — offline, with zero permissions.**
+[Features](#features) · [Formats](#formats) · [Privacy](#privacy) · [Building](#building) · [Known limits](#status-and-honest-limits)
 
-AnyRead is a native Android file reader and text
-editor written in Kotlin against the Android framework only — no AndroidX,
-no third-party dependencies, no Gradle. It opens text, code, Markdown, HTML,
-PDF, and office documents, detects what a file really is even when it is
-misnamed, and never touches the network.
+[![CI](https://github.com/sudo-py-dev/anyread/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/sudo-py-dev/anyread/actions/workflows/ci.yml)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3ddc84)](#building)
+[![Permissions: none](https://img.shields.io/badge/permissions-none-3584e4)](#privacy)
+[![License: MIT](https://img.shields.io/badge/license-MIT-9141ac)](LICENSE)
 
-- Package: `com.sudopydev.anyread`
-- Min SDK 26, target SDK 35
-- Fully offline · **zero permissions** (not even `INTERNET`)
-- English and Hebrew, full RTL
+</div>
+
+AnyRead is a native Android file reader and text editor. It opens text, code,
+Markdown, HTML, PDF and office documents, detects what a file really is even
+when it is misnamed, and never touches the network. It is written in Kotlin
+against the Android framework only: no AndroidX, no third-party
+dependencies, no Gradle.
 
 ## Why
 
@@ -108,7 +114,8 @@ to do it.
 
 ## Building
 
-No Gradle, no AndroidX. You need:
+No Gradle, no AndroidX. The package is `com.sudopydev.anyread`, min SDK 26,
+target SDK 35. You need:
 
 - JDK 17
 - Android SDK with platform 35 and build-tools 35.0.0
