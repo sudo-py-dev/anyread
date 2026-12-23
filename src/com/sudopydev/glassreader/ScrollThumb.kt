@@ -5,13 +5,24 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.MotionEvent
+import android.view.View
 import android.view.animation.AnimationUtils
 
 /**
- * The handle at the end side of a long PDF: appears while scrolling,
- * drags through the whole file, and names the page under way.
+ * The handle at the end side of a long PDF or sheet: appears while
+ * scrolling, drags through the whole file, and names the place.
  */
-class PdfScrollThumb(private val act: MainActivity, private val view: PdfPagesView) {
+class ScrollThumb(private val act: MainActivity, private val host: Host) {
+    interface Host {
+        val view: View
+        /** Short files need no handle: a flick or two gets anywhere. */
+        fun isLong(): Boolean
+        fun progress(): Float
+        fun scrollToProgress(progress: Float)
+        fun thumbLabel(): String
+    }
+
+    private val view: View get() = host.view
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = act.pal.surface }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = act.pal.searchStroke; style = Paint.Style.STROKE
@@ -38,7 +49,7 @@ class PdfScrollThumb(private val act: MainActivity, private val view: PdfPagesVi
     private val redraw = Runnable { view.invalidate() }
 
     fun show() {
-        if (!view.isLong()) return
+        if (!host.isLong()) return
         shownUntil = AnimationUtils.currentAnimationTimeMillis() + Tokens.Motion.thumbLingerMs
         view.removeCallbacks(redraw)
         view.postDelayed(redraw, Tokens.Motion.thumbLingerMs)
@@ -48,7 +59,7 @@ class PdfScrollThumb(private val act: MainActivity, private val view: PdfPagesVi
     /** 1 while in use, then a short fade. */
     private fun alpha(): Float {
         if (dragging) return 1f
-        if (!view.isLong()) return 0f
+        if (!host.isLong()) return 0f
         val late = AnimationUtils.currentAnimationTimeMillis() - shownUntil
         return (1f - late.toFloat() / Tokens.Motion.exitMs).coerceIn(0f, 1f)
     }
@@ -56,7 +67,7 @@ class PdfScrollThumb(private val act: MainActivity, private val view: PdfPagesVi
     private fun track() = view.height - thumbH
 
     private fun place() {
-        val top = view.progress() * track()
+        val top = host.progress() * track()
         // Tucked against the edge; Hebrew scrolls on the left.
         if (Strings.hebrew) box.set(-thumbW / 3, top, thumbW, top + thumbH)
         else box.set(view.width - thumbW, top, view.width + thumbW / 3, top + thumbH)
@@ -75,7 +86,7 @@ class PdfScrollThumb(private val act: MainActivity, private val view: PdfPagesVi
                 view.parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> if (dragging)
-                view.scrollToProgress(((e.y - grabbedAt) / track()).coerceIn(0f, 1f))
+                host.scrollToProgress(((e.y - grabbedAt) / track()).coerceIn(0f, 1f))
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) {
                 dragging = false
                 show()
@@ -113,7 +124,7 @@ class PdfScrollThumb(private val act: MainActivity, private val view: PdfPagesVi
     }
 
     private fun drawLabel(c: Canvas) {
-        val label = view.thumbLabel()
+        val label = host.thumbLabel()
         val pad = act.dpF(Tokens.Space.xxxl)
         val w = text.measureText(label) + 2 * pad
         val gap = act.dpF(Tokens.Space.xl)

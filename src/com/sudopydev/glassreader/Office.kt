@@ -15,7 +15,8 @@ object Office {
     data class Table(val rows: List<List<String>>,
                      val truncated: Boolean = false) : Block()
     data class Sheet(val name: String, val rows: List<List<String>>,
-                     val truncated: Boolean = false) : Block()
+                     val truncated: Boolean = false,
+                     val look: SheetLook = SheetLook()) : Block()
     data class Slide(val index: Int, val title: String, val lines: List<String>) : Block()
 
     data class Doc(val blocks: List<Block>, val note: String? = null,
@@ -120,8 +121,13 @@ object Office {
         return out.replace("&amp;", "&")
     }
 
+    /** Built once each: a sheet asks for the same few in every cell. */
+    private val tagPatterns = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+    private val attrPatterns = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
     private fun tagText(xml: String, local: String): List<String> =
-        Regex("<(?:\\w+:)?$local$OPEN_ATTRS>(.*?)</(?:\\w+:)?$local>", RegexOption.DOT_MATCHES_ALL)
+        tagPatterns.getOrPut(local) {
+            Regex("<(?:\\w+:)?$local$OPEN_ATTRS>(.*?)</(?:\\w+:)?$local>", RegexOption.DOT_MATCHES_ALL) }
             .findAll(xml).map { xmlUnescape(stripTags(it.groupValues[1])) }.toList()
 
     private val HEX_ENTITY = Regex("&#x([0-9a-fA-F]+);")
@@ -129,8 +135,9 @@ object Office {
     private val TAG_RE = Regex("<[^>]+>")
     fun stripTags(s: String): String = s.replace(TAG_RE, "")
 
-    private fun attr(tag: String, local: String): String? =
-        Regex("(?:^|\\s)(?:\\w+:)?$local\\s*=\\s*\"([^\"]*)\"").find(tag)?.groupValues?.get(1)?.let { xmlUnescape(it) }
+    fun attr(tag: String, local: String): String? =
+        attrPatterns.getOrPut(local) {
+            Regex("(?:^|\\s)(?:\\w+:)?$local\\s*=\\s*\"([^\"]*)\"") }.find(tag)?.groupValues?.get(1)?.let { xmlUnescape(it) }
 
     // ---------- DOCX ----------
 
@@ -226,13 +233,17 @@ object Office {
             if (id != null && target != null) id to target else null
         }.toMap()
 
+        val styles = SheetStyles(parts["xl/styles.xml"]?.toString(Charsets.UTF_8))
+        val date1904 = Regex("<(?:\\w+:)?workbookPr\\s[^>]*>").find(workbook)
+            ?.let { attr(it.value, "date1904") }.let { it == "1" || it == "true" }
+
         val sheets = ArrayList<Sheet>()
         val sheetTags = Regex("<(?:\\w+:)?sheet\\s[^>]*>").findAll(workbook).toList()
         if (sheetTags.isEmpty()) {
             // Fallback: every worksheet part
             parts.keys.filter { it.startsWith("xl/worksheets/") && it.endsWith(".xml") }
                 .sorted().take(OfficeCaps.MAX_SHEETS).forEachIndexed { i, path ->
-                    sheets.add(parseSheet("Sheet ${i + 1}", parts[path]!!.toString(Charsets.UTF_8), shared, cancelled))
+                    sheets.add(parseSheet("Sheet ${i + 1}", parts[path]!!.toString(Charsets.UTF_8), shared, styles, date1904, cancelled))
                 }
         } else {
             for (tag in sheetTags.take(OfficeCaps.MAX_SHEETS)) {
@@ -247,7 +258,7 @@ object Office {
                     else -> "xl/$target"
                 }.replace("xl/xl/", "xl/")
                 val xml = parts[path]?.toString(Charsets.UTF_8) ?: continue
-                sheets.add(parseSheet(name, xml, shared, cancelled))
+                sheets.add(parseSheet(name, xml, shared, styles, date1904, cancelled))
             }
         }
         if (sheets.isEmpty()) throw ParseException("Excel workbook has no readable sheets")
@@ -267,9 +278,11 @@ object Office {
     }
 
     private fun parseSheet(name: String, xml: String, shared: List<String>,
+                           styles: SheetStyles, date1904: Boolean,
                            cancelled: () -> Boolean = { false }): Sheet {
         var truncated = false
         val rows = ArrayList<List<String>>()
+        val looks = ArrayList<ByteArray>()
         val rowRe = Regex("<(?:\\w+:)?row($OPEN_ATTRS)>(.*?)</(?:\\w+:)?row>", RegexOption.DOT_MATCHES_ALL)
         val cellRe = Regex("<(?:\\w+:)?c\\s([^>]*[^/>])>(.*?)</(?:\\w+:)?c>|<(?:\\w+:)?c\\s([^>]*)/>", RegexOption.DOT_MATCHES_ALL)
         for (rowM in rowRe.findAll(xml)) {
@@ -284,9 +297,10 @@ object Office {
                 truncated = true; break
             }
             if (rowNumber != null) {
-                while (rows.size < rowNumber - 1) rows.add(emptyList())
+                while (rows.size < rowNumber - 1) { rows.add(emptyList()); looks.add(NO_LOOK) }
             }
             val cells = sortedMapOf<Int, String>()
+            val look = ByteArray(OfficeCaps.MAX_COLS)
             var nextCol = 0
             var cellCount = 0
             for (cellM in cellRe.findAll(rowM.groupValues[2])) {
@@ -300,22 +314,37 @@ object Office {
                 val type = attr("<c $attrs>", "t") ?: "n"
                 val v = tagText(inner, "v").firstOrNull()
                 val inline = tagText(inner, "t").joinToString("")
+                val style = styles[attr("<c $attrs>", "s")]
                 val value = when (type) {
                     "s" -> v?.toIntOrNull()?.let { shared.getOrNull(it) } ?: ""
                     "inlineStr", "str" -> inline.ifEmpty { v ?: "" }
                     "b" -> if (v == "1") "TRUE" else "FALSE"
                     "e" -> v ?: ""
-                    else -> formatNumber(v)
+                    else -> if (v.isNullOrBlank()) ""
+                        else style?.format?.format(v, date1904) ?: formatNumber(v)
                 }
+                val align = when {
+                    style != null && style.align != SheetLook.NATURAL -> style.align
+                    type == "n" -> SheetLook.RIGHT
+                    type == "b" || type == "e" -> SheetLook.CENTER
+                    else -> SheetLook.NATURAL
+                }
+                look[col] = (align or if (style?.bold == true) SheetLook.BOLD else 0).toByte()
                 cells[col] = value.take(OfficeCaps.MAX_CELL_CHARS)
             }
-            if (cells.isEmpty()) { rows.add(emptyList()); continue }
+            if (cells.isEmpty()) { rows.add(emptyList()); looks.add(NO_LOOK); continue }
             val max = cells.keys.max()
+            looks.add(look.copyOf(max + 1))
             rows.add((0..max).map { cells[it] ?: "" })
         }
         while (rows.isNotEmpty() && rows.last().all { it.isBlank() }) rows.removeAt(rows.size - 1)
-        return Sheet(name, rows, truncated)
+        return Sheet(name, rows, truncated, SheetLook.ofXlsx(
+            // Everything but the cells themselves.
+            xml.substringBefore("sheetData") + xml.substringAfterLast("sheetData", ""),
+            looks, !styles.isEmpty))
     }
+
+    private val NO_LOOK = ByteArray(0)
 
     /** Excel stores raw doubles: 1E20 must not lose its exponent's
      *  zero, and 0.1+0.2 noise is rounded to Excel's 15 digits. */
@@ -415,17 +444,27 @@ object Office {
             if (cancelled()) throw InterruptedException()
             val name = attr("<t ${m.groupValues[1]}>", "name") ?: "Sheet ${sheets.size + 1}"
             val rows = ArrayList<List<String>>()
+            val looks = ArrayList<ByteArray>()
             var truncated = false
             for (rowM in Regex("<table:table-row($OPEN_ATTRS)(?:/>|>(.*?)</table:table-row>)", RegexOption.DOT_MATCHES_ALL)
                 .findAll(m.groupValues[2])) {
                 val cells = ArrayList<String>()
+                val look = ByteArray(OfficeCaps.MAX_COLS)
                 for (cellM in Regex("<table:(?:table-cell|covered-table-cell)($OPEN_ATTRS)(?:/>|>(.*?)</table:(?:table-cell|covered-table-cell)>)",
                     RegexOption.DOT_MATCHES_ALL).findAll(rowM.groupValues[2])) {
                     val repeat = attr("<c ${cellM.groupValues[1]}>", "number-columns-repeated")
                         ?.toIntOrNull()?.coerceIn(1, 64) ?: 1
                     val value = odfText(cellM.groupValues[2]).trim()
+                    val align = when (attr("<c ${cellM.groupValues[1]}>", "value-type")) {
+                        "float", "percentage", "currency", "date", "time" -> SheetLook.RIGHT
+                        "boolean" -> SheetLook.CENTER
+                        else -> SheetLook.NATURAL
+                    }
                     repeat(minOf(repeat, OfficeCaps.MAX_COLS)) {
-                        if (cells.size < OfficeCaps.MAX_COLS) cells.add(value)
+                        if (cells.size < OfficeCaps.MAX_COLS) {
+                            look[cells.size] = align.toByte()
+                            cells.add(value)
+                        }
                     }
                     if (cells.size >= OfficeCaps.MAX_COLS) break
                 }
@@ -437,10 +476,10 @@ object Office {
                 }
                 val rowRepeat = attr("<r${rowM.groupValues[1]}>", "number-rows-repeated")
                     ?.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                repeat(minOf(rowRepeat, OfficeCaps.MAX_ROWS - rows.size)) { rows.add(cells) }
+                repeat(minOf(rowRepeat, OfficeCaps.MAX_ROWS - rows.size)) { rows.add(cells); looks.add(look) }
             }
             while (rows.isNotEmpty() && rows.last().isEmpty()) rows.removeAt(rows.size - 1)
-            sheets.add(Sheet(name, rows, truncated))
+            sheets.add(Sheet(name, rows, truncated, SheetLook(looks)))
         }
         if (sheets.isEmpty()) throw ParseException("Spreadsheet has no readable sheets")
         return sheets

@@ -10,7 +10,8 @@ command -v "$KOTLINC" >/dev/null || { echo "kotlinc not found (set KOTLINC)" >&2
 
 # Files free of Android APIs. A file added here must stay that way.
 LOGIC=(Detect Guard HtmlSafe Markdown Office OfficeLogic Strings Tokens
-       Chunked Reliability Crash PdfLogic PdfLayout PdfFind)
+       Chunked Reliability Crash PdfLogic PdfLayout PdfFind
+       SheetFormat SheetLook SheetLayout)
 SOURCES=()
 for name in "${LOGIC[@]}"; do SOURCES+=("src/com/sudopydev/glassreader/$name.kt"); done
 

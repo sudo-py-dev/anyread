@@ -54,6 +54,8 @@ fun MainActivity.showOffice(uri: Uri, name: String, result: Detect.Result, bytes
 private interface OfficeBody {
     val view: View
     fun setZoom(zoom: Float)
+    /** Where a zoom still under way will end. */
+    val zoomGoal: Float? get() = null
     /** Texts to search, off the UI thread. */
     fun texts(): Sequence<List<String>>
     fun mark(query: String)
@@ -300,104 +302,113 @@ private class DocBody(private val act: MainActivity, private val doc: Office.Doc
     private companion object { const val TRUNCATED = "truncated" }
 }
 
-/** Spreadsheets: tabs on top, one recycled grid under them. */
+/** Spreadsheets: the sheets to choose from on top, one grid below. */
 private class SheetBody(private val act: MainActivity, private val doc: Office.Doc,
                         private val sheets: List<Office.Sheet>, private var zoom: Float,
-                        startSheet: Int, startRow: Int,
+                        saved: Bundle?, private val onZoom: (Float) -> Unit,
                         private val onSheetChanged: () -> Unit) : OfficeBody {
-    private val pal = act.pal
-    private var index = startSheet.coerceIn(0, sheets.size - 1)
-    private var grid: SheetGrid? = null
-    private val tabs = ArrayList<TextView>()
+    private var index = (saved?.getInt("sheet") ?: 0).coerceIn(0, sheets.size - 1)
+    private var grid: SheetView? = null
+    private var query = ""
+    private val cellTexts = SheetText(act)
+    private val layouts = arrayOfNulls<SheetLayout>(sheets.size)
+    /** Where each sheet was left: going back to one returns there. */
+    private val places = HashMap<Int, Pair<Int, Int>>()
+    private var generation = 0
     private val host = FrameLayout(act)
     override val view = LinearLayout(act).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(act.pageMargin(), act.topInset() + act.dp(Tokens.Space.md),
-            act.pageMargin(), act.bottomInset())
+        setPadding(0, act.topInset(), 0, act.bottomInset())
     }
 
     init {
-        doc.note?.let { view.addView(act.officeNote(it)) }
-        if (sheets.size > 1) view.addView(tabRow(), LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = act.dp(Tokens.Space.xxl)
+        saved?.let { places[index] = it.getInt("pos") to it.getInt("column") }
+        if (sheets.size > 1) view.addView(act.segmentedStrip(
+            Segmented(act, sheets.map { it.name }, index) { pick ->
+                leave(); index = pick; show(); onSheetChanged()
+            }), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = act.dp(Tokens.Space.md)
         })
+        doc.note?.let { view.addView(margined(act.officeNote(it))) }
         view.addView(host, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        show(startRow)
+        show()
     }
 
-    private fun tabRow(): View {
-        val row = LinearLayout(act).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = act.uiLayoutDirection()
-            val pad = act.dp(Tokens.Space.fine)
-            setPadding(pad, pad, pad, pad)
-            background = GradientDrawable().apply {
-                cornerRadius = act.dpF(Tokens.Radius.panel); setColor(pal.surface)
-            }
-        }
-        sheets.forEachIndexed { i, sheet ->
-            val tab = act.tv(act.bidi(sheet.name), Tokens.Type.smallPlus, pal.text2,
-                gravity = Gravity.CENTER).apply {
-                setPadding(act.dp(Tokens.Space.xxxl), act.dp(Tokens.Space.xl), act.dp(Tokens.Space.xxxl), act.dp(Tokens.Space.xl))
-                minimumHeight = act.dp(Tokens.Size.touchMin.toFloat())
-                maxLines = 1
-                m3Button(sheet.name); tooltipText = null
-                a11yRole(A11yRole.RADIO) { i == index }
-                setOnClickListener {
-                    if (i != index) { index = i; show(0); onSheetChanged() }
-                }
-            }
-            tabs.add(tab)
-            row.addView(tab)
-        }
-        return HorizontalScrollView(act).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            layoutDirection = act.uiLayoutDirection()
-            addView(row)
-        }
+    private fun margined(note: View) = note.apply {
+        setPadding(act.pageMargin(), paddingTop, act.pageMargin(), paddingBottom)
     }
 
-    private fun show(row: Int) {
-        tabs.forEachIndexed { i, tab ->
-            val selected = i == index
-            tab.setTextColor(if (selected) pal.text else pal.text2)
-            tab.typeface = act.cachedTypeface(mono = false, bold = selected)
-            tab.background = if (selected) GradientDrawable().apply {
-                cornerRadius = act.dpF(Tokens.Radius.tab); setColor(pal.selectedFill)
-            } else null
-        }
-        val sheet = sheets[index]
-        host.removeAllViews()
+    private fun leave() { grid?.let { places[index] = it.firstRow() to it.firstColumn() } }
+
+    private fun show() {
+        val gen = ++generation
+        val at = index
+        val sheet = sheets[at]
         if (OfficeLogic.columnCount(sheet.rows) == 0) {
-            grid = null
-            host.addView(act.tv(Strings["emptySheet"], Tokens.Type.body, pal.text2,
-                gravity = Gravity.CENTER), act.matchParent())
+            place(null, act.tv(Strings["emptySheet"], Tokens.Type.body, act.pal.text2,
+                gravity = Gravity.CENTER))
             return
         }
-        val next = SheetGrid(act, sheet, zoom)
-        grid = next
+        layouts[at]?.let { build(sheet, it); return }
+        // Until it is measured the sheet before stays on screen.
+        act.io.execute {
+            val layout = cellTexts.measure(sheet)
+            act.ui.post {
+                if (gen != generation) return@post
+                layouts[at] = layout
+                build(sheet, layout)
+            }
+        }
+    }
+
+    private fun build(sheet: Office.Sheet, layout: SheetLayout) {
+        val next = SheetView(act, sheet, layout, cellTexts, zoom)
+        next.onZoom = { zoom = it; onZoom(it) }
+        next.onOpen = { row, column ->
+            act.showCell(SheetLook.letters(column) + (row + 1), sheet.rows[row][column])
+        }
+        places[index]?.let { (row, column) -> next.startAt(row, column) }
+        next.setQuery(query)
         val col = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
-        if (sheet.truncated) col.addView(act.officeNote(Strings["tableTruncated"]
-            .format(OfficeCaps.MAX_ROWS, OfficeCaps.MAX_COLS), "file"))
-        col.addView(next.view, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        host.addView(col, act.matchParent())
-        if (row > 0) next.list.setSelection(row)
+        if (sheet.truncated) col.addView(margined(act.officeNote(Strings["tableTruncated"]
+            .format(OfficeCaps.MAX_ROWS, OfficeCaps.MAX_COLS), "file")))
+        col.addView(next, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        place(next, col)
+        waitingHit?.let { waitingHit = null; next.show(it.piece, it.item) }
     }
 
-    override fun setZoom(zoom: Float) { this.zoom = zoom; grid?.setZoom(zoom) }
+    private fun place(next: SheetView?, content: View) {
+        val first = host.childCount == 0
+        grid?.release()
+        grid = next
+        host.removeAllViews()
+        host.addView(content, act.matchParent())
+        if (!first) act.fadeIn(content)
+    }
 
+    /** A match found before its sheet was on screen. */
+    private var waitingHit: OfficeLogic.Hit? = null
+
+    override fun setZoom(zoom: Float) { this.zoom = zoom; grid?.setZoom(zoom) ?: onZoom(zoom) }
+    override val zoomGoal: Float? get() = grid?.zoomGoal
     override fun texts(): Sequence<List<String>> = sheets[index].rows.asSequence()
-
-    override fun mark(query: String) { grid?.setQuery(query) }
-    override fun showHit(hit: OfficeLogic.Hit) { grid?.showCell(hit.piece, hit.item) }
-    override fun save(state: Bundle) {
-        state.putInt("sheet", index)
-        state.putInt("pos", grid?.list?.firstVisiblePosition ?: 0)
+    override fun mark(query: String) {
+        this.query = query; waitingHit = null
+        grid?.setQuery(query)
     }
+    override fun showHit(hit: OfficeLogic.Hit) {
+        if (layouts[index] == null) waitingHit = hit else grid?.show(hit.piece, hit.item)
+    }
+    override fun save(state: Bundle) {
+        leave()
+        state.putInt("sheet", index)
+        state.putInt("pos", places[index]?.first ?: 0)
+        state.putInt("column", places[index]?.second ?: 0)
+    }
+    override fun stop() { generation++; grid?.release() }
 }
 
 fun MainActivity.buildOfficeScreen(
@@ -406,13 +417,19 @@ fun MainActivity.buildOfficeScreen(
     // Position to return to after a rebuild or process death.
     val saved = pendingOfficeView?.takeIf { it.getString("uri") == uri.toString() }
     pendingOfficeView = null
-    var zoomPct = (saved?.getInt("zoomPct", 100) ?: 100).coerceIn(70, 220)
+    val zooms = if (doc.blocks.any { it is Office.Sheet })
+        (SheetView.MIN_ZOOM * 100).toInt()..(SheetView.MAX_ZOOM * 100).toInt() else 70..220
+    var zoomPct = (saved?.getInt("zoomPct", 100) ?: 100).coerceIn(zooms)
     var searchAgain: () -> Unit = {}
     val sheets = doc.blocks.filterIsInstance<Office.Sheet>()
+    val zoomLabel = tv("$zoomPct%", Tokens.Type.smallPlus, pal.text2, mono = true, gravity = Gravity.CENTER)
+    zoomLabel.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    fun showZoom(pct: Int) { zoomPct = pct; zoomLabel.text = "$pct%" }
+    // Sheets also zoom with two fingers, so the number follows them.
     val body: OfficeBody = if (sheets.isEmpty())
         DocBody(this, doc, zoomPct / 100f, saved?.getInt("pos") ?: 0)
-    else SheetBody(this, doc, sheets, zoomPct / 100f,
-        saved?.getInt("sheet") ?: 0, saved?.getInt("pos") ?: 0) { searchAgain() }
+    else SheetBody(this, doc, sheets, zoomPct / 100f, saved,
+        { showZoom(Math.round(it * 100)) }) { searchAgain() }
 
     // Search
     lateinit var findBar: LinearLayout
@@ -499,14 +516,12 @@ fun MainActivity.buildOfficeScreen(
         ))
     }
     val top = makeTopBar(name, subtitle, { showHome() }, listOf(moreBtn))
-    val zoomLabel = tv("$zoomPct%", Tokens.Type.smallPlus, pal.text2, mono = true, gravity = Gravity.CENTER)
-    zoomLabel.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     fun zoomBy(delta: Int) {
-        val next = (zoomPct + delta).coerceIn(70, 220)
-        if (next == zoomPct) return
-        zoomPct = next
-        zoomLabel.text = "$zoomPct%"
-        body.setZoom(zoomPct / 100f)
+        val now = body.zoomGoal?.let { Math.round(it * 100) } ?: zoomPct
+        val next = (now + delta).coerceIn(zooms)
+        if (next == now) return
+        if (sheets.isEmpty()) showZoom(next)
+        body.setZoom(next / 100f)
     }
     val bottom = makeBottomBar(listOf(
         bareIcon("search", Strings["find"]) { openFind() },

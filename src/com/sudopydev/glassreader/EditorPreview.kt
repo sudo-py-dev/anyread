@@ -5,8 +5,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
+import kotlin.math.abs
 
-/** Plain <-> Preview (Markdown) / View (HTML, SVG). */
+/** Plain <-> Preview (Markdown) / View (HTML, SVG). Switching keeps the
+ *  place, and shows at once what has not changed since last time. */
 class EditorPreview(private val screen: EditorScreen) {
     private val act = screen.act
     private val pal = act.pal
@@ -26,7 +28,13 @@ class EditorPreview(private val screen: EditorScreen) {
     private var cachedMdBlocks: List<Markdown.Block>? = null
     private var cachedVersion = -1
     private var cachedTruncated = false
-    private var segmented: View? = null
+    /** What the page on screen was made from; null when nothing is. */
+    private var rendered: Triple<Int, Float, Boolean>? = null
+    /** Preview position right after switching, to see if it was moved. */
+    private var arrivedAt = -1
+    private val toggle: Segmented? = if (available) Segmented(act, listOf(Strings["plain"],
+        Strings[if (kind == Detect.Kind.MARKDOWN) "preview" else "view"]), 0) {
+        pick -> setMode(pick == 1) } else null
 
     val host = FrameLayout(act).apply { visibility = View.GONE }
     private val blockedNote = act.floatingNote()
@@ -51,22 +59,12 @@ class EditorPreview(private val screen: EditorScreen) {
             setMargins(act.dp(Tokens.Space.page), 0, act.dp(Tokens.Space.page),
                 act.dp(Sizing.PILL_BOTTOM_MARGIN_DP.toFloat()))
         })
-        if (available) showSegmented(null)
+        if (toggle != null) container.addView(toggle,
+            wrap(Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = act.topInset() })
     }
 
     private fun wrap(gravity: Int) = FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, gravity)
-
-    private fun showSegmented(animateFrom: Int?) {
-        segmented?.let { container.removeView(it) }
-        val next = act.segmentedToggle(listOf(Strings["plain"],
-            Strings[if (kind == Detect.Kind.MARKDOWN) "preview" else "view"]),
-            if (isOn) 1 else 0, animateFrom = animateFrom) { pick -> setMode(pick == 1) }
-        segmented = next
-        container.addView(next, wrap(Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = act.topInset()
-        })
-    }
 
     fun setMode(on: Boolean) {
         if (on == isOn || !available) return
@@ -76,9 +74,18 @@ class EditorPreview(private val screen: EditorScreen) {
         val searching = screen.find.isOpen
         screen.bottomPill.visibility = if (on || searching) View.GONE else View.VISIBLE
         pill.visibility = if (on && !searching) View.VISIBLE else View.GONE
-        if (on) { if (!searching) act.hideKeyboard(); render() }
-        else blockedNote.visibility = View.GONE
-        showSegmented(if (on) 0 else 1)
+        toggle?.select(if (on) 1 else 0)
+        if (on) {
+            if (!searching) act.hideKeyboard()
+            arrivedAt = -1
+            host.alpha = 0f // until there is something to show
+            if (rendered == key()) arrived() else render()
+        } else {
+            generation++
+            blockedNote.visibility = View.GONE
+            followToPlain()
+            act.fadeIn(screen.padded)
+        }
         screen.find.modeChanged()
     }
 
@@ -91,17 +98,58 @@ class EditorPreview(private val screen: EditorScreen) {
         render()
     }
 
+    private fun key() = Triple(screen.doc.version, zoom, darkReader)
+
+    /** The page is there: go to the place read in the text, then show. */
+    private fun arrived() {
+        if (host.alpha == 0f) act.fadeIn(host)
+        val scroll = markdown?.scroll ?: return
+        if (arrivedAt >= 0 || cachedTruncated) return
+        arrivedAt = 0
+        val part = textPart()
+        scroll.post {
+            if (!isOn) return@post
+            scroll.scrollTo(0, (part * previewRange()).toInt())
+            arrivedAt = scroll.scrollY
+        }
+    }
+
+    /** 0..1 of the way through the text. */
+    private fun textPart(): Float {
+        val most = textRange()
+        return if (most <= 0) 0f else (screen.area.edit.scrollY.toFloat() / most).coerceIn(0f, 1f)
+    }
+
+    private fun textRange(): Int = screen.area.edit.let { edit ->
+        (edit.layout?.height ?: 0) - (edit.height - edit.totalPaddingTop - edit.totalPaddingBottom) }
+
+    private fun previewPart(): Float = previewRange().let {
+        if (it == 0) 0f else (markdown!!.scroll.scrollY.toFloat() / it).coerceIn(0f, 1f) }
+
+    private fun previewRange(): Int = markdown?.scroll?.let {
+        maxOf(0, (it.getChildAt(0)?.height ?: 0) - it.height + it.paddingTop + it.paddingBottom) } ?: 0
+
+    /** Back to the text: exactly where it was, unless the preview was read on. */
+    private fun followToPlain() {
+        val scroll = markdown?.scroll ?: return
+        if (arrivedAt < 0 || abs(scroll.scrollY - arrivedAt) < act.dp(Tokens.Space.section)) return
+        val part = previewPart()
+        screen.area.edit.post { screen.area.edit.scrollTo(0, (part * maxOf(0, textRange())).toInt()) }
+    }
+
     private fun render() {
+        rendered = null
+        val made = key()
         val gen = ++generation
         zoomLabel.text = "${Math.round(zoom * 100)}%"
         blockedNote.visibility = View.GONE
-        if (kind == Detect.Kind.MARKDOWN) renderMarkdown(gen) else renderWebPage(gen)
+        if (kind == Detect.Kind.MARKDOWN) renderMarkdown(gen, made) else renderWebPage(gen, made)
     }
 
-    private fun renderMarkdown(gen: Int) {
+    private fun renderMarkdown(gen: Int, made: Triple<Int, Float, Boolean>) {
         val version = screen.doc.version
         cachedMdBlocks?.takeIf { cachedVersion == version }?.let {
-            showBlocks(it, cachedTruncated); return // zoom: no re-parse
+            showBlocks(it, cachedTruncated); rendered = made; arrived(); return // zoom: no re-parse
         }
         val source = screen.area.edit.text.toString()
         inBackground(gen, {
@@ -110,17 +158,26 @@ class EditorPreview(private val screen: EditorScreen) {
         }) { (blocks, truncated) ->
             cachedMdBlocks = blocks; cachedVersion = version; cachedTruncated = truncated
             showBlocks(blocks, truncated)
+            rendered = made
+            arrived()
         }
     }
 
     private fun showBlocks(blocks: List<Markdown.Block>, truncated: Boolean) {
         val view = markdown ?: MdPreview(act).also { markdown = it }
         show(view.scroll)
+        // Zooming keeps the place that is being read.
+        val part = if (arrivedAt >= 0) previewPart() else 0f
         view.renderBlocks(blocks, zoom, truncated)
+        if (part > 0f) view.scroll.post {
+            val still = abs(view.scroll.scrollY - arrivedAt) < act.dp(Tokens.Space.section)
+            view.scroll.scrollTo(0, (part * previewRange()).toInt())
+            if (still) arrivedAt = view.scroll.scrollY
+        }
     }
 
     /** One WebView per editor, reused across renders and zooms. */
-    private fun renderWebPage(gen: Int) {
+    private fun renderWebPage(gen: Int, made: Triple<Int, Float, Boolean>) {
         val web = webPreview ?: act.buildSafeWebView().also { w ->
             w.setFindListener { _, count, _ -> screen.find.showPreviewCount(count) }
             webPreview = w
@@ -137,6 +194,8 @@ class EditorPreview(private val screen: EditorScreen) {
                 blockedNote.postDelayed(hideNote, 4200)
             }
             loadSafeHtml(web, prepared)
+            rendered = made
+            arrived()
         }
     }
 

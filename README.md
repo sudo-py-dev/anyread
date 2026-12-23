@@ -163,6 +163,10 @@ release**. In particular:
 - Files over the 64 MB cap are refused rather than opened partially. PDFs
   are read in place and have no such cap, except 256 MB when another app
   hands them over as a stream.
+- Sheets show values, not formulas, and leave out cell colors, borders,
+  charts and conditional formats. Dates, currency and percentages follow
+  the file's format; the rarer formats (fractions, conditions) show the
+  plain number. This covers XLSX; ODS shows the text saved in the file.
 - A sheet shows its first 2,000 rows and 64 columns; the app says so when
   a file has more.
 - A text file with bytes that do not match its encoding opens read-and-copy

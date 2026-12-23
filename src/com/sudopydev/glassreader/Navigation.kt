@@ -22,6 +22,15 @@ fun MainActivity.motionEnabled(): Boolean {
     return motionCache
 }
 
+/** Content that takes another's place in the same spot. */
+fun MainActivity.fadeIn(view: View) {
+    view.animate().cancel()
+    if (!motionEnabled()) { view.alpha = 1f; return }
+    view.alpha = 0f
+    view.animate().alpha(1f).setDuration(Tokens.Motion.menuMs)
+        .setInterpolator(enterInterpolator()).start()
+}
+
 fun MainActivity.enterInterpolator() = PathInterpolator(
     Tokens.Motion.enterEasing[0], Tokens.Motion.enterEasing[1],
     Tokens.Motion.enterEasing[2], Tokens.Motion.enterEasing[3])

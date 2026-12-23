@@ -31,16 +31,19 @@ All sources live in `src/com/sudopydev/glassreader/`:
 | `EditorArea.kt` | Text view, line-number gutter, wrap, content direction. |
 | `EditorHistory.kt`, `EditorStream.kt` | Change tracking and undo/redo; appending the parts of a big file. |
 | `EditorSave.kt`, `EditorFind.kt`, `EditorPreview.kt`, `EditorTint.kt` | Guarded saving, find, plain/preview switching, syntax tint. |
+| `Segmented.kt` | The switch used for Plain/Preview and for the sheets of a workbook. |
 | `Preview.kt` | Markdown preview and the hardened WebView for HTML/SVG. |
 | `PdfOpen.kt`, `PdfPages.kt` | Opening a PDF (password, streamed files) and what can be asked of an open one. |
 | `PdfEngine.kt` | The only code that touches the platform renderers: `PdfRenderer`, and `PdfRendererPreV` on updated Android 12 to 14. |
 | `PdfFindBar.kt`, `PdfFind.kt` | Search in a PDF: the bar, and the order, stepping and count of matches plus link hit-testing (pure). |
 | `PdfView.kt` | The PDF screen: bars, menu, go to page, hints, saved state. |
-| `PdfPagesView.kt`, `PdfScrollThumb.kt` | The scrolling, zooming stack of pages (touch, keys, mouse, TalkBack) and its drag handle. |
+| `PdfPagesView.kt`, `ScrollThumb.kt` | The scrolling, zooming stack of pages (touch, keys, mouse, TalkBack), and the drag handle it shares with sheets. |
 | `PdfRenderQueue.kt` | Decides what to render next, one native call at a time, and owns the bitmaps. |
 | `PdfLayout.kt`, `PdfLogic.kt` | Page positions, reading place, zoom, sharp-region and memory rules. Pure logic. |
 | `OfficeView.kt` | Read-only office screen: search, zoom, and its two bodies (flowing document, sheets). |
-| `OfficeTables.kt` | Aligned tables, and the recycled grid sheets are shown in. |
+| `OfficeTables.kt` | Aligned tables inside flowing text. |
+| `SheetView.kt`, `SheetNodes.kt` | A sheet drawn as a grid: headings that stay, frozen panes, touch, keys, and cells for TalkBack. |
+| `SheetLayout.kt`, `SheetLook.kt`, `SheetFormat.kt` | Cell sizes and positions; alignment, bold, merges and panes; Excel number and date formats. Pure logic. |
 | `OfficeLogic.kt` | How a document is cut into lazily shown pieces, searched, and measured. Pure logic. |
 | `Office.kt` | Native parsers for DOCX/XLSX/PPTX/ODT/ODS/ODP/RTF and best-effort legacy DOC/XLS/PPT text extraction. Pure logic, JVM-tested. |
 | `Detect.kt` | File-type and charset detection: metadata, magic bytes, ZIP subtype, BOM/charset sniffing (UTF-8/16/32, windows-1255). Pure logic. |
