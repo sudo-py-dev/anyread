@@ -100,13 +100,9 @@ object Markdown {
                         val m = if (ordered) o else b
                         if (m == null) break
                         val depth = (m.groupValues[1].length / 2).coerceAtMost(3)
-                        var content = m.groupValues[2]
-                        var checked: Boolean? = null
-                        val cm = checkRe.find(content)
-                        if (cm != null) {
-                            checked = cm.groupValues[1].lowercase() == "x"
-                            content = cm.groupValues[2]
-                        }
+                        val cm = checkRe.find(m.groupValues[2])
+                        val checked = cm?.let { it.groupValues[1].lowercase() == "x" }
+                        val content = (cm ?: m).groupValues[2]
                         items.add(Item(parseInline(content), checked, depth))
                         i++
                     }
@@ -132,10 +128,7 @@ object Markdown {
     }
 
     private fun splitRow(line: String): List<String> {
-        var t = line.trim()
-        if (t.startsWith("|")) t = t.substring(1)
-        if (t.endsWith("|")) t = t.dropLast(1)
-        return t.split('|').take(OfficeCaps.MAX_COLS).map { it.trim() }
+        return line.trim().removePrefix("|").removeSuffix("|").split('|').take(OfficeCaps.MAX_COLS).map { it.trim() }
     }
 
     /** `[text](target "title")` starting exactly at [open]. */

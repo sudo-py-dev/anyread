@@ -140,44 +140,42 @@ object Icons {
         while (i < tokens.size) {
             if (isCmd(tokens[i])) { cmd = tokens[i][0]; i++ }
             val rel = cmd.isLowerCase()
+            // The next number as a position: lowercase commands count
+            // from where the last one ended.
+            fun nextX() = num() + if (rel) cx else 0f
+            fun nextY() = num() + if (rel) cy else 0f
             when (cmd.uppercaseChar()) {
                 'M' -> {
-                    var x = num(); var y = num()
-                    if (rel) { x += cx; y += cy }
+                    val x = nextX(); val y = nextY()
                     path.moveTo(x, y); cx = x; cy = y; sx = x; sy = y
                     cmd = if (rel) 'l' else 'L'; hasPrevC = false
                 }
                 'L' -> {
-                    var x = num(); var y = num()
-                    if (rel) { x += cx; y += cy }
+                    val x = nextX(); val y = nextY()
                     path.lineTo(x, y); cx = x; cy = y; hasPrevC = false
                 }
-                'H' -> { var x = num(); if (rel) x += cx; path.lineTo(x, cy); cx = x; hasPrevC = false }
-                'V' -> { var y = num(); if (rel) y += cy; path.lineTo(cx, y); cy = y; hasPrevC = false }
+                'H' -> { val x = nextX(); path.lineTo(x, cy); cx = x; hasPrevC = false }
+                'V' -> { val y = nextY(); path.lineTo(cx, y); cy = y; hasPrevC = false }
                 'C' -> {
-                    var x1 = num(); var y1 = num(); var x2 = num(); var y2 = num()
-                    var x = num(); var y = num()
-                    if (rel) { x1 += cx; y1 += cy; x2 += cx; y2 += cy; x += cx; y += cy }
+                    val x1 = nextX(); val y1 = nextY(); val x2 = nextX(); val y2 = nextY()
+                    val x = nextX(); val y = nextY()
                     path.cubicTo(x1, y1, x2, y2, x, y)
                     pcx = x2; pcy = y2; cx = x; cy = y; hasPrevC = true
                 }
                 'S' -> {
-                    var x2 = num(); var y2 = num(); var x = num(); var y = num()
-                    if (rel) { x2 += cx; y2 += cy; x += cx; y += cy }
+                    val x2 = nextX(); val y2 = nextY(); val x = nextX(); val y = nextY()
                     val x1 = if (hasPrevC) 2 * cx - pcx else cx
                     val y1 = if (hasPrevC) 2 * cy - pcy else cy
                     path.cubicTo(x1, y1, x2, y2, x, y)
                     pcx = x2; pcy = y2; cx = x; cy = y; hasPrevC = true
                 }
                 'Q' -> {
-                    var x1 = num(); var y1 = num(); var x = num(); var y = num()
-                    if (rel) { x1 += cx; y1 += cy; x += cx; y += cy }
+                    val x1 = nextX(); val y1 = nextY(); val x = nextX(); val y = nextY()
                     path.quadTo(x1, y1, x, y)
                     pcx = x1; pcy = y1; cx = x; cy = y; hasPrevC = true
                 }
                 'T' -> {
-                    var x = num(); var y = num()
-                    if (rel) { x += cx; y += cy }
+                    val x = nextX(); val y = nextY()
                     val x1 = if (hasPrevC) 2 * cx - pcx else cx
                     val y1 = if (hasPrevC) 2 * cy - pcy else cy
                     path.quadTo(x1, y1, x, y)
@@ -186,8 +184,7 @@ object Icons {
                 'A' -> {
                     val rx = num(); val ry = num(); num() // rotation ignored (icons use 0)
                     val large = num() != 0f; val sweep = num() != 0f
-                    var x = num(); var y = num()
-                    if (rel) { x += cx; y += cy }
+                    val x = nextX(); val y = nextY()
                     // Endpoint-to-center arc approximation via arcTo on bounding oval
                     val oval = RectF(
                         minOf(cx, x) - kotlin.math.abs(rx - kotlin.math.abs(x - cx) / 2f),
@@ -198,11 +195,14 @@ object Icons {
                         (cy - oval.centerY()).toDouble(), (cx - oval.centerX()).toDouble())).toFloat()
                     val endAng = Math.toDegrees(kotlin.math.atan2(
                         (y - oval.centerY()).toDouble(), (x - oval.centerX()).toDouble())).toFloat()
-                    var sweepAng = endAng - startAng
-                    if (sweep && sweepAng < 0) sweepAng += 360f
-                    if (!sweep && sweepAng > 0) sweepAng -= 360f
-                    if (large && kotlin.math.abs(sweepAng) < 180f)
-                        sweepAng += if (sweep) 360f else -360f
+                    val turn = endAng - startAng
+                    val directed = when {
+                        sweep && turn < 0 -> turn + 360f
+                        !sweep && turn > 0 -> turn - 360f
+                        else -> turn
+                    }
+                    val sweepAng = if (large && kotlin.math.abs(directed) < 180f)
+                        directed + (if (sweep) 360f else -360f) else directed
                     path.arcTo(oval, startAng, sweepAng, false)
                     cx = x; cy = y; hasPrevC = false
                 }

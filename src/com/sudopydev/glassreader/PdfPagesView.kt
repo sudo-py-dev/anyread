@@ -177,9 +177,8 @@ class PdfPagesView(private val act: MainActivity, private val name: String,
     /** Real page sizes replaced guesses: hold the reader's place. */
     fun measured(sizes: List<Pair<Int, Pair<Int, Int>?>>) {
         val at = anchor()
-        var moved = false
-        for ((p, size) in sizes)
-            if (layout.setSize(p, size?.first ?: 0, size?.second ?: 0)) moved = true
+        val moved = sizes.count { (p, size) ->
+            layout.setSize(p, size?.first ?: 0, size?.second ?: 0) } > 0
         if (!moved || width == 0) return
         layout.arrange(layout.fit, width, height)
         y = layout.scrollFor(at, zoom)

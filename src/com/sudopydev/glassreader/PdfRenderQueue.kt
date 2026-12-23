@@ -155,10 +155,9 @@ class PdfRenderQueue(private val pages: PdfPages, private val layout: PdfLayout,
             out
         }) { results ->
             if (search !== find) return@run
-            var moved = false
-            for ((page, hits) in results ?: batch.map { it to emptyList<List<PdfBox>>() })
-                if (search.add(page, hits)) moved = true
-            searched(moved)
+            val pagesRead = results ?: batch.map { it to emptyList<List<PdfBox>>() }
+            // Every page is added, whether or not an earlier one moved the hit.
+            searched(pagesRead.count { (page, hits) -> search.add(page, hits) } > 0)
         }
     }
 

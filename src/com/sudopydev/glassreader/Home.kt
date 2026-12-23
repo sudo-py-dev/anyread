@@ -24,7 +24,6 @@ fun MainActivity.showHome() {
     val myHomeGeneration = ++homeGeneration
     onBackAction = null
     hideKeyboard()
-    var recents = recents()
 
     // M3: New text lives once, as the labeled tonal button below;
     // the top bar keeps one tonal icon button (settings). No
@@ -37,15 +36,14 @@ fun MainActivity.showHome() {
 
     // ONE action button: grey circle + (user example) opening a
     // slide-up menu with Open file / New text (icon+label).
-    lateinit var plus: FrameLayout
-    plus = FrameLayout(this).apply {
+    val plus = FrameLayout(this).apply {
         background = circleBg() // identical to settings/top circles
         m3Button(Strings["open"] + " / " + Strings["new"])
         addView(IconView(this@showHome, "plus", pal.text),
             FrameLayout.LayoutParams(dp(Tokens.Icon.pill), dp(Tokens.Icon.pill), Gravity.CENTER))
         pressSpring()
         setOnClickListener {
-            showMenu(plus, listOf(
+            showMenu(it, listOf(
                 MenuItem(Strings["open"], "file") { pickFile() },
                 MenuItem(Strings["new"], "edit") { newTextFile() }
             ))
@@ -57,7 +55,7 @@ fun MainActivity.showHome() {
             dp(Sizing.PILL_HEIGHT_DP.toFloat()), dp(Sizing.PILL_HEIGHT_DP.toFloat()), Gravity.CENTER))
     }
 
-    if (recents.isEmpty()) {
+    if (recents().isEmpty()) {
         // Empty state stays reference-clean: centered icon, title, grey
         // body; actions in the same bottom bar as recents home.
         val col = LinearLayout(this).apply {
@@ -102,7 +100,7 @@ fun MainActivity.showHome() {
     lateinit var selection: HomeSelection
     selection = HomeSelection(this, homeBar, plus, { shownRows.map { it.uri } }) { picked ->
         // Files that arrived in the list meanwhile are not in "all".
-        val all = recents.all { it.uri in picked }
+        val all = recents().all { it.uri in picked }
         val label = Strings[if (all) "clearRecents" else "remove"]
         showDialog(when {
             all -> label
@@ -195,7 +193,7 @@ fun MainActivity.showHome() {
         filterText = filter
         card.removeAllViews()
         selection.forgetRows()
-        shownRows = recents.filter {
+        shownRows = recents().filter {
             filter.isBlank() || it.name.contains(filter, ignoreCase = true)
         }
         renderedRows = 0
@@ -210,14 +208,13 @@ fun MainActivity.showHome() {
     }
     removeRows = { uris ->
         removeRecents(uris)
-        recents = recents()
-        if (recents.isEmpty()) showHome() else renderRows(filterText)
+        if (recents().isEmpty()) showHome() else renderRows(filterText)
     }
 
     // Stale-recent check off the UI thread: dim rows whose file is
     // gone; never block home render on provider queries.
     fun checkStale() {
-        val snapshot = recents
+        val snapshot = recents()
         io.execute {
             val gone = snapshot.map { it.uri }.filter { isGone(Uri.parse(it)) }
             if (gone.isNotEmpty()) ui.post {
@@ -229,7 +226,7 @@ fun MainActivity.showHome() {
         }
     }
 
-    if (recents.size > 8) {
+    if (recents().size > 8) {
         val input = EditText(this).apply {
             hint = Strings["searchRecents"]; textSize = Tokens.Type.body
             importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS

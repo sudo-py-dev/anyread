@@ -74,9 +74,9 @@ object HtmlSafe {
             out.append(html, i, open)
             val closing = html.startsWith("/", open + 1)
             val nameStart = if (closing) open + 2 else open + 1
-            var nameEnd = nameStart
-            while (nameEnd < html.length && nameEnd - nameStart <= MAX_NAME &&
-                html[nameEnd].isLetterOrDigit()) nameEnd++
+            val nameLimit = minOf(html.length, nameStart + MAX_NAME + 1)
+            val nameEnd = (nameStart until nameLimit)
+                .firstOrNull { !html[it].isLetterOrDigit() } ?: maxOf(nameStart, nameLimit)
             val name = html.substring(nameStart, nameEnd).lowercase()
             if (name !in names) { out.append('<'); i = open + 1; continue }
             val tagEnd = html.indexOf('>', nameEnd)

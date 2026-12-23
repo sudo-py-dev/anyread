@@ -9,16 +9,13 @@ import java.io.ByteArrayOutputStream
 class TooLargeException : Exception()
 
 fun MainActivity.displayName(uri: Uri): String {
-    var name: String? = null
-    try {
+    val name = try {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) name = c.getString(0)
+            if (c.moveToFirst()) c.getString(0) else null
         }
-    } catch (e: Exception) { }
-    if (name.isNullOrBlank()) {
-        name = uri.lastPathSegment?.substringAfterLast('/') ?: "file"
-    }
-    return name!!
+    } catch (e: Exception) { null }
+    return if (!name.isNullOrBlank()) name
+        else uri.lastPathSegment?.substringAfterLast('/') ?: "file"
 }
 
 fun MainActivity.fileSize(uri: Uri): Long {
