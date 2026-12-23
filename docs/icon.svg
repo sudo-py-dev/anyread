@@ -1,9 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 10 88 88" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="512" height="512">
   <!-- The launcher icon (res/drawable/ic_launcher_*.xml) for use on web pages. -->
-  <clipPath id="tile"><rect x="10" y="10" width="88" height="88" rx="20"/></clipPath>
+  <clipPath id="tile"><rect x="18" y="18" width="72" height="72" rx="16"/></clipPath>
   <g clip-path="url(#tile)">
     <path d="M0,0 L108,0 L108,108 L0,108 Z" fill="#1E1E1E"/>
     <path d="M-42,-28 a52,52 0 1,0 104,0 a52,52 0 1,0 -104,0" fill="#2C2C2E"/>
+    <g transform="translate(9.6 11.9) scale(0.74)">
     <path d="M34,23 L62,23 L67,28 L67,72 Q67,77 62,77 L34,77 Q29,77 29,72 L29,28 Q29,23 34,23 Z" fill="#FFFFFF" stroke="#4B4B4D" stroke-width="1.4"/>
     <path d="M55,23 L67,35 L55,35 Z" fill="#98989C"/>
     <path d="M55,23 L55,35 L67,35" fill="none" stroke="#4B4B4D" stroke-width="1.4"/>
@@ -15,5 +16,6 @@
     <path d="M49.2,64 a14.8,14.8 0 1,0 29.6,0 a14.8,14.8 0 1,0 -29.6,0" fill="#2C2C2E"/>
     <path d="M57,60 L71,60" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>
     <path d="M57,68 L67,68" fill="none" stroke="#98989C" stroke-width="3.2" stroke-linecap="round"/>
+    </g>
   </g>
 </svg>
