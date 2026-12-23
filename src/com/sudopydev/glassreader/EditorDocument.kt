@@ -71,17 +71,17 @@ class EditorDocument(act: MainActivity, val request: EditorRequest) {
         // encoding unless the user changed Encoding in Settings while
         // this was the current document; then this open applies the
         // choice to save (dirty below, strict encode, honest dialog).
-        var conversionChoice: String? = null
+        val conversionChoice = act.pendingConversionChoice?.takeIf {
+            uri != null && act.pendingConversionUri == uri.toString() &&
+                !EncodingChoice.same(it, state.charset, state.bom)
+        }
         if (uri != null) {
             act.lastEditorUri = uri.toString()
             act.lastEditorCharset = result.charset; act.lastEditorBom = result.bom
-            val choice = act.pendingConversionChoice
-            if (choice != null && act.pendingConversionUri == uri.toString() &&
-                !EncodingChoice.same(choice, state.charset, state.bom)) {
-                conversionChoice = choice
-                state.charset = EncodingChoice.charsetName(choice)
-                state.bom = EncodingChoice.bom(choice)
-            }
+        }
+        if (conversionChoice != null) {
+            state.charset = EncodingChoice.charsetName(conversionChoice)
+            state.bom = EncodingChoice.bom(conversionChoice)
         }
         state.wrap = act.wrapDefault
 

@@ -662,16 +662,15 @@ object PdfRenderPolicy {
     const val MAX_PIXELS = 3_000_000L // 12MB bitmap max (v1.10.0 memory)
     /** (w,h) for rendering a pageW x pageH page at ~targetWidth. */
     fun size(pageW: Int, pageH: Int, targetWidth: Int): Pair<Int, Int> {
-        var w = targetWidth.coerceIn(320, MAX_WIDTH)
+        val wide = targetWidth.coerceIn(320, MAX_WIDTH)
         val pw = maxOf(pageW, 1); val ph = maxOf(pageH, 1)
-        var h = maxOf(1, (w.toLong() * ph / pw).toInt())
-        if (h > MAX_HEIGHT) { h = MAX_HEIGHT; w = maxOf(1, (h.toLong() * pw / ph).toInt()) }
+        val tall = maxOf(1, (wide.toLong() * ph / pw).toInt())
+        val (w, h) = if (tall <= MAX_HEIGHT) wide to tall
+            else maxOf(1, (MAX_HEIGHT.toLong() * pw / ph).toInt()) to MAX_HEIGHT
         val pixels = w.toLong() * h
-        if (pixels > MAX_PIXELS) {
-            val scale = kotlin.math.sqrt(MAX_PIXELS.toDouble() / pixels)
-            w = maxOf(1, (w * scale).toInt()); h = maxOf(1, (h * scale).toInt())
-        }
-        return w to h
+        if (pixels <= MAX_PIXELS) return w to h
+        val scale = kotlin.math.sqrt(MAX_PIXELS.toDouble() / pixels)
+        return maxOf(1, (w * scale).toInt()) to maxOf(1, (h * scale).toInt())
     }
 }
 

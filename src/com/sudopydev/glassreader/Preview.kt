@@ -253,16 +253,17 @@ class MdPreview(private val act: MainActivity) {
             val hay = original.toString()
             val spannable = if (original is Spannable) original
             else SpannableStringBuilder(original).also { v.text = it }
-            var from = 0; var found = false
+            val before = total
+            var from = 0
             while (total < LoadPolicy.FIND_MAX_MATCHES) {
                 val idx = hay.indexOf(query, from, ignoreCase = true)
                 if (idx < 0) break
                 spannable.setSpan(BackgroundColorSpan(withAlpha(act.pal.selection, 170)),
                     idx, idx + query.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                total++; found = true
+                total++
                 from = idx + maxOf(query.length, 1)
             }
-            if (found) hits.add(v)
+            if (total > before) hits.add(v)
         }
         hitViews = hits
         if (hits.isEmpty()) { hitIndex = -1; return 0 }
@@ -284,11 +285,14 @@ class MdPreview(private val act: MainActivity) {
     }
 }
 
+/** How far down this view starts inside [ancestor]. */
+fun View.topInside(ancestor: View): Int =
+    generateSequence(this) { it.parent as? View }
+        .takeWhile { it !== ancestor }.sumOf { it.top }
+
 fun scrollToViewPublic(scroll: ScrollView, target: View) {
     scroll.post {
-        var y = 0
-        var v: View? = target
-        while (v != null && v != scroll) { y += v.top; v = v.parent as? View }
+        val y = target.topInside(scroll)
         scroll.smoothScrollTo(0, maxOf(0, y - 160))
     }
 }

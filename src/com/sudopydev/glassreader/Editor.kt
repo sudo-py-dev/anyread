@@ -71,17 +71,16 @@ class EditorScreen(val act: MainActivity, private val request: EditorRequest) {
     val find = EditorFind(this)
 
     private var tintRunnable: Runnable? = null
-    private lateinit var undoButton: View
-    private lateinit var redoButton: View
+    private val undoButton = act.bareIcon("undo", Strings["undo"]) { doUndo() }
+    private val redoButton = act.bareIcon("redo", Strings["redo"]) { doRedo() }
     // Save lives in the three-dots menu; pill = undo/redo/find.
     val bottomPill: GlassBar = act.makeBottomBar(listOf(
-        act.bareIcon("undo", Strings["undo"]) { doUndo() }.also { undoButton = it },
-        act.bareIcon("redo", Strings["redo"]) { doRedo() }.also { redoButton = it },
+        undoButton, redoButton,
         act.bareIcon("search", Strings["find"]) { find.open() }
     ))
-    private lateinit var moreButton: FrameLayout
-    private val top = act.makeTopBar(state.name, subtitle(), { leave() }, listOf(
-        act.iconButton("more", Strings["more"]) { showMenu() }.also { moreButton = it }))
+    private val moreButton = act.iconButton("more", Strings["more"]) { showMenu() }
+    private val top = act.makeTopBar(state.name, subtitle(), { leave() },
+        listOf(moreButton))
     private val titleView = top.getChildAt(1) as? TextView
 
     init {

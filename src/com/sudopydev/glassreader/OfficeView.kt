@@ -153,12 +153,7 @@ private class DocBody(private val act: MainActivity, private val doc: Office.Doc
         column.invalidate()
     }
 
-    private fun topOf(target: View): Int {
-        var y = 0
-        var v: View? = target
-        while (v != null && v !== scroll.getChildAt(0)) { y += v.top; v = v.parent as? View }
-        return y
-    }
+    private fun topOf(target: View): Int = target.topInside(scroll.getChildAt(0))
 
     private fun text(source: CharSequence, size: Float, bold: Boolean = false,
                      topPad: Float, items: MutableList<TextView>): TextView =
@@ -507,8 +502,8 @@ fun MainActivity.buildOfficeScreen(
     val subtitle = "${result.kind.label} · ${Strings["readOnly"]}" +
         if (result.via == "magic" || result.via == "zip" || result.via == "ole2")
             " · ${Strings["detected"]}" else ""
-    lateinit var moreBtn: FrameLayout
-    moreBtn = iconButton("more", Strings["more"]) {
+    val moreBtn = iconButton("more", Strings["more"]) {}
+    moreBtn.setOnClickListener {
         showMenu(moreBtn, listOf(
             MenuItem(subtitle, "file", header = true) {},
             MenuItem(Strings["searchDoc"], "search") { openFind() },

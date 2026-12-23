@@ -113,8 +113,8 @@ fun MainActivity.buildPdfScreen(uri: Uri, name: String, pages: PdfPages,
     }
     val length = if (count == 1) Strings["pagesOne"] else Strings["pagesMany"].format(count)
     val facts = "PDF · $length · ${Strings["readOnly"]}"
-    lateinit var more: FrameLayout
-    more = iconButton("more", Strings["more"]) {
+    val more = iconButton("more", Strings["more"]) {}
+    more.setOnClickListener {
         showMenu(more, pdfMenu(view, layout, count, facts, { find.open() }) {
             shareUri(uri, name, Detect.Kind.PDF)
         })

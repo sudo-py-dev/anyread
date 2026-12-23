@@ -66,20 +66,17 @@ object ContentDirection {
     fun isRtl(text: CharSequence, fallbackRtl: Boolean): Boolean {
         var rtl = 0
         var ltr = 0
-        var firstRtl: Boolean? = null
         val limit = minOf(text.length, 8000)
         for (i in 0 until limit) {
             val c = text[i]
             if (!c.isLetter()) continue
-            val r = isRtlLetter(c)
-            if (firstRtl == null) firstRtl = r
-            if (r) rtl++ else ltr++
+            if (isRtlLetter(c)) rtl++ else ltr++
         }
         return when {
             rtl == 0 && ltr == 0 -> fallbackRtl
             rtl > ltr -> true
             ltr > rtl -> false
-            else -> firstRtl ?: fallbackRtl
+            else -> isRtlLetter(text.first { it.isLetter() }) // a tie: the first letter decides
         }
     }
 
@@ -264,13 +261,8 @@ object PlaceholderGuard {
             else -> return false
         }
         if (digitsPart.isEmpty() || digitsPart.length > 3) return false
-        var value = 0
-        for (c in digitsPart) {
-            val d = digit(c)
-            if (d < 0) return false
-            value = value * 10 + d
-        }
-        return value in 0..100
+        if (digitsPart.any { digit(it) < 0 }) return false
+        return digitsPart.fold(0) { value, c -> value * 10 + digit(c) } in 0..100
     }
 
     /** Any overlay label that must never become editor content. */

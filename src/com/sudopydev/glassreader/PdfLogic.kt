@@ -131,17 +131,16 @@ object PdfLogic {
         if (right - left < 2 || bottom - top < 2) return null
         // Tile px per point for screen sharpness:
         // screen px per point = displayScale * bitmapPxPerPt.
-        var scale = displayScale * pxPerPtX
-        val w = (right - left) * scale
-        val h = (bottom - top) * scale
+        val sharp = displayScale * pxPerPtX
+        val w = (right - left) * sharp
+        val h = (bottom - top) * sharp
         val pixels = w.toDouble() * h
-        if (pixels > TILE_MAX_PIXELS) {
-            scale = (scale * kotlin.math.sqrt(
-                TILE_MAX_PIXELS.toDouble() / pixels)).toFloat()
-        }
+        val affordable = if (pixels > TILE_MAX_PIXELS)
+            (sharp * kotlin.math.sqrt(TILE_MAX_PIXELS.toDouble() / pixels)).toFloat()
+            else sharp
         val maxDimScale = TILE_MAX_DIM.toFloat() /
             max(right - left, bottom - top)
-        if (scale > maxDimScale) scale = maxDimScale
+        val scale = min(affordable, maxDimScale)
         if (scale <= 0f) return null
         return TileRect(left, top, right, bottom) to scale
     }

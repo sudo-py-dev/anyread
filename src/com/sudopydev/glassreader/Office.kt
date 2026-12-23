@@ -110,12 +110,12 @@ object Office {
 
     fun xmlUnescape(s: String): String {
         if (!s.contains('&')) return s
-        var out = s.replace("&lt;", "<").replace("&gt;", ">")
+        val named = s.replace("&lt;", "<").replace("&gt;", ">")
             .replace("&quot;", "\"").replace("&apos;", "'")
-        out = HEX_ENTITY.replace(out) {
+        val hexDone = HEX_ENTITY.replace(named) {
             codePoint(it.groupValues[1].toIntOrNull(16))
         }
-        out = DEC_ENTITY.replace(out) {
+        val out = DEC_ENTITY.replace(hexDone) {
             codePoint(it.groupValues[1].toIntOrNull())
         }
         return out.replace("&amp;", "&")
@@ -250,8 +250,8 @@ object Office {
                 if (cancelled()) throw InterruptedException()
                 val name = attr(tag.value, "name") ?: "Sheet"
                 val rid = attr(tag.value, "id") // r:id
-                var target = rid?.let { relMap[it] }
-                if (target == null) target = "worksheets/sheet${sheets.size + 1}.xml"
+                val target = rid?.let { relMap[it] }
+                    ?: "worksheets/sheet${sheets.size + 1}.xml"
                 val path = when {
                     target.startsWith("/") -> target.trimStart('/')
                     target.startsWith("xl/") -> target
@@ -397,12 +397,11 @@ object Office {
     }
 
     private fun odfText(fragment: String): String {
-        var s = fragment
+        val spaced = fragment
             .replace(Regex("<text:s(?:\\s[^>]*)?/>"), " ")
             .replace(Regex("<text:tab(?:\\s[^>]*)?/>"), "\t")
             .replace(Regex("<text:line-break(?:\\s[^>]*)?/>"), "\n")
-        s = stripTags(s)
-        return xmlUnescape(s)
+        return xmlUnescape(stripTags(spaced))
     }
 
     private fun parseOdt(xml: String, cancelled: () -> Boolean = { false }): List<Block> {

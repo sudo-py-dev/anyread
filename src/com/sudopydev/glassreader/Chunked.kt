@@ -84,18 +84,18 @@ object Chunker {
         return when {
             cs.startsWith("UTF-32") -> length - (length % 4)
             cs.startsWith("UTF-16") -> {
-                var cut = length - (length % 2)
+                val cut = length - (length % 2)
                 // Hold back a trailing high surrogate (needs its pair).
-                if (cut >= 2) {
+                val splitsPair = cut >= 2 && run {
                     val le = cs.contains("LE")
                     val unit = if (le)
                         (bytes[cut - 2].toInt() and 0xFF) or
                             ((bytes[cut - 1].toInt() and 0xFF) shl 8)
                     else ((bytes[cut - 2].toInt() and 0xFF) shl 8) or
                         (bytes[cut - 1].toInt() and 0xFF)
-                    if (unit in 0xD800..0xDBFF) cut -= 2
+                    unit in 0xD800..0xDBFF
                 }
-                cut
+                if (splitsPair) cut - 2 else cut
             }
             cs == "UTF-8" -> {
                 // Walk back over continuation bytes to the lead byte;

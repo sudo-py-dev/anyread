@@ -80,11 +80,12 @@ class SheetFormat(code: String) {
         val scaled = value.scaleByPowerOfTen(-3 * marks.takeLastWhile { it == ',' }.length)
         val text = scaled.setScale(decimals.length, RoundingMode.HALF_UP).toPlainString()
         val least = whole.count { it == '0' }
-        var left = text.substringBefore('.').trimStart('0').padStart(least, '0')
-        if (whole.trimEnd(',').contains(',')) left = grouped(left)
-        var right = text.substringAfter('.', "")
-        while (right.isNotEmpty() && right.last() == '0' && decimals[right.length - 1] != '0')
-            right = right.dropLast(1)
+        val digits = text.substringBefore('.').trimStart('0').padStart(least, '0')
+        val left = if (whole.trimEnd(',').contains(',')) grouped(digits) else digits
+        // Zeros at the end stay only where the format asks for them.
+        val places = text.substringAfter('.', "")
+        val right = places.take(1 + (places.indices.lastOrNull {
+            places[it] != '0' || decimals[it] == '0' } ?: -1))
         return if (point < 0) left else "$left.$right"
     }
 
