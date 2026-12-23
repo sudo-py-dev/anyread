@@ -22,6 +22,10 @@ object Tokens {
     const val black = 0xFF000000.toInt()
     const val pageWhite = 0xFFFFFFFF.toInt() // PDF page paper
     const val pageNote = 0xFF606065.toInt() // message on paper; 6:1, also inverted
+    // Search hits on PDF paper: see-through over white and inverted pages
+    const val mark = 0x66FFC400
+    const val markCurrent = 0x80FF8A00.toInt()
+    const val markLine = 0xFFD35400.toInt()
     // Appearance Grey-option color wheel (reference icon)
     val wheel = intArrayOf(
         0xFF7D3C98.toInt(), 0xFFC0392B.toInt(), 0xFFD35400.toInt(),

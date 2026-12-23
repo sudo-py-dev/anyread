@@ -31,6 +31,9 @@ object LoadPolicy {
     /** A PDF that arrives as a stream is copied to disk up to this. */
     const val PDF_COPY_CAP_BYTES = 256L * 1024 * 1024
     const val PDF_COPY_BUFFER = 64 * 1024
+    /** PDF search pauses this often to let pages be drawn. */
+    const val PDF_SEARCH_SLICE_MS = 60L
+    const val PDF_SEARCH_BATCH = 24
 
     fun isChunkedText(sizeBytes: Long): Boolean =
         sizeBytes > TEXT_CHUNKED_BYTES

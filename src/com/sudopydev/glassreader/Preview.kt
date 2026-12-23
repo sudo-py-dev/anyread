@@ -105,7 +105,7 @@ fun MainActivity.confirmOpenLink(url: String) {
         toast(Strings["linkBlocked"]); return
     }
     showDialog(Strings["openLink"], url + "\n\n" + Strings["openLinkBody"],
-        Strings["open"], {
+        Strings["openNow"], {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

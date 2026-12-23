@@ -13,7 +13,7 @@ private val MODULES = mapOf(
     "Editor" to listOf("EditorDocument", "EditorArea", "EditorHistory", "EditorStream",
         "EditorFind", "EditorSave", "EditorPreview", "EditorTint", "Editor"),
     "OfficeView" to listOf("OfficeView", "OfficeTables", "OfficeLogic"),
-    "PdfView" to listOf("PdfView", "PdfOpen", "PdfPages", "PdfPagesView",
+    "PdfView" to listOf("PdfView", "PdfOpen", "PdfPages", "PdfEngine", "PdfFindBar", "PdfFind", "PdfPagesView",
         "PdfRenderQueue", "PdfScrollThumb", "PdfLayout", "PdfLogic"))
 
 fun moduleSource(module: String): String =

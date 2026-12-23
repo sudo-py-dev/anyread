@@ -45,7 +45,7 @@ fun MainActivity.showPdf(uri: Uri, name: String, gen: Int = openGeneration,
             when (opened) {
                 is PdfOpened.Failed -> failOpen(gen, opened.title, opened.body)
                 is PdfOpened.Locked ->
-                    if (PdfPages.canUnlock)
+                    if (PdfPages.isModern)
                         askPassword(uri, name, gen, place, wrong = password != null)
                     else failOpen(gen, Strings["passwordPdf"], Strings["passwordPdfBody"])
                 is PdfOpened.Ready -> {
