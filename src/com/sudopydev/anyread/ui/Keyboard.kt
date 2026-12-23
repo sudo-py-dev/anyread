@@ -4,7 +4,7 @@ import android.os.Build
 import android.view.View
 
 /**
- * Overlay keyboard rule (v1.5.3): opening any dialog/menu hides
+ * Overlay keyboard rule: opening any dialog/menu hides
  * the keyboard. Cancel/outside/back restores focus+keyboard ONLY
  * if the user was editing/searching (an EditText had focus);
  * choosing an action never restores (it may navigate/open input).

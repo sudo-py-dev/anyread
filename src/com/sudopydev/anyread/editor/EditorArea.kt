@@ -20,7 +20,7 @@ private fun MainActivity.editorTextView(content: String): EditText = EditText(th
     setTextColor(pal.text)
     hint = Strings["tapToEdit"] // grey hint only, never content
     // No external insertion into content: autofill and view-state
-    // restore are both off (v1.5.3 placeholder leak class).
+    // restore are both off (placeholder leak class).
     importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
     isSaveEnabled = false
     freezesText = false
@@ -34,7 +34,7 @@ private fun MainActivity.editorTextView(content: String): EditText = EditText(th
     includeFontPadding = false
     setLineSpacing(dpF(Tokens.Space.micro), 1f)
     highlightColor = pal.selection
-    // Natural keyboard (v1.4.0): opening an existing file must not
+    // Natural keyboard: opening an existing file must not
     // auto-focus, blink a cursor, or raise the keyboard. Focus is
     // granted by showKeyboard() on tap / New text / find only.
     isFocusable = false
@@ -118,7 +118,7 @@ class EditorArea(private val act: MainActivity, private val doc: EditorDocument)
         overScrollMode = View.OVER_SCROLL_NEVER
     }
     // Gutter side follows the FILE's direction, not the UI language
-    // (v1.3.2 screenshot: English text, Hebrew UI, numbers on the right).
+    // (screenshot: English text, Hebrew UI, numbers on the right).
     private var rtl: Boolean? = null
 
     init {
@@ -189,7 +189,7 @@ class EditorArea(private val act: MainActivity, private val doc: EditorDocument)
     }
 
     /** Only swaps edit/hScroll inside editorRow, never editorRow's own
-     *  parent: detaching the row once blanked the screen (v1.3.1). */
+     *  parent: detaching the row once blanked the screen. */
     fun applyWrap() {
         hScroll.removeAllViews()
         (edit.parent as? ViewGroup)?.removeView(edit)

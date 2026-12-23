@@ -97,7 +97,7 @@ class EditorSave(private val screen: EditorScreen) {
         startWatchdog()
         try {
             act.saveExecutor.execute {
-                // Serialize ACTUAL writes per URI (v1.10.2): the watchdog
+                // Serialize ACTUAL writes per URI: the watchdog
                 // may abandon this save at the gate, but the writer lock
                 // is held until this IO truly ends, so a newer save to
                 // the same URI queues behind it and lands last: a stale
@@ -164,8 +164,8 @@ class EditorSave(private val screen: EditorScreen) {
                 stream.flush()
             }
             // Verify by CONTENT read-back, not provider SIZE: a just-
-            // created SAF document often reports 0/stale size (v1.7.0
-            // false failure). Retries let the provider settle; matching
+            // created SAF document often reports 0/stale size, a
+            // false failure. Retries let the provider settle; matching
             // bytes always pass.
             var modified = 0L
             val verdict = WriteVerify.verifyWithRetries(data.size.toLong(),
@@ -197,7 +197,7 @@ class EditorSave(private val screen: EditorScreen) {
     private fun finished(job: Job, outcome: Outcome, snapshot: String,
                          charset: String, bom: Boolean, screenAtSave: Int) {
         stopWatchdog()
-        // finish() RELEASES the slot (v1.10.1): the queued save started
+        // finish() RELEASES the slot: the queued save started
         // below requests START, not QUEUED.
         val runQueued = saveGate.finish()
         val waiting = queued; queued = null
@@ -209,7 +209,7 @@ class EditorSave(private val screen: EditorScreen) {
                     force = true, charsetOverride = waiting.charsetOverride)
             }
             // Not saved: the queue is DROPPED and the gate released, so
-            // the dialog's choices proceed instead of blocking (v1.10.1).
+            // the dialog's choices proceed instead of blocking.
             Outcome.ChangedOutside -> act.showDialog(
                 Strings["externalTitle"], Strings["externalBody"],
                 Strings["overwrite"], {

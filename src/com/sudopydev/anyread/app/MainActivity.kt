@@ -21,7 +21,7 @@ class MainActivity : Activity() {
     /** ALL PdfRenderer access (ctor/pageCount/openPage/render/tile/
      *  close/FD) runs on this one thread: PdfRenderer is not
      *  thread-safe, and close must never race or block behind a
-     *  native render on the UI thread (v1.10.0 native-crash audit). */
+     *  native render on the UI thread (native-crash audit). */
     val pdfExecutor = Executors.newSingleThreadExecutor()
     /** Saves get their own threads: a write in progress must finish even
      *  when the activity goes away (io is interrupted then), and one hung
@@ -90,7 +90,7 @@ class MainActivity : Activity() {
     var lastEditorBom: Boolean = false
     var pendingConversionUri: String? = null
     var pendingConversionChoice: String? = null
-    /** Persisted encoding choice (Settings only, v1.7.0): default for
+    /** Persisted encoding choice (Settings only): default for
      *  new files; a change queues conversion of the current doc. */
     var encodingMode: String
         get() = cacheEncoding ?: EncodingChoice.normalize(
@@ -114,14 +114,14 @@ class MainActivity : Activity() {
             prefs.getString("theme", "system")).also { cacheTheme = it }
         set(v) { cacheTheme = SettingsLogic.normalizeTheme(v)
             prefs.edit().putString("theme", cacheTheme).apply() }
-    // Dark background style (v1.4.1): "grey" sampled #1E1E1E (default)
+    // Dark background style: "grey" sampled #1E1E1E (default)
     // or "black" true black. Applies whenever effective theme is dark.
     var darkStyle: String
         get() = cacheDarkStyle ?: SettingsLogic.normalizeDarkStyle(
             prefs.getString("darkStyle", "grey")).also { cacheDarkStyle = it }
         set(v) { cacheDarkStyle = SettingsLogic.normalizeDarkStyle(v)
             prefs.edit().putString("darkStyle", cacheDarkStyle).apply() }
-    // Language (v1.4.1): "system" | "en" | "he". Legacy installs have
+    // Language: "system" | "en" | "he". Legacy installs have
     // "en"/"he" or no value; no value = system, same as before.
     var langMode: String
         get() = cacheLang ?: SettingsLogic.normalizeLang(
@@ -270,7 +270,7 @@ class MainActivity : Activity() {
         else handleIntent(intent)
     }
 
-    // ---------- crash guard + minimal report (v1.8.0) ----------
+    // ---------- crash guard + minimal report ----------
 
     fun applyTheme() {
         val systemDark = (resources.configuration.uiMode and
@@ -353,7 +353,7 @@ class MainActivity : Activity() {
 
     // ---------- surface menu / dialog ----------
 
-    // Reliable keyboard. Root causes fixed vs v1.1.0: (1) SHOW_IMPLICIT is
+    // Reliable keyboard. Root causes it avoids: (1) SHOW_IMPLICIT is
     // suppressible and was ignored before the window had focus; (2) top/bottom
     // icon buttons were touch-focusable and stole initial focus from the
     // editor, so the IME had no served view; (3) single post() raced layout.

@@ -51,7 +51,7 @@ fun MainActivity.uiLayoutDirection(): Int =
 fun MainActivity.uiTextDirection(): Int =
     if (Strings.hebrew) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
 
-// UI text follows the UI language (v1.5.2): without a forced
+// UI text follows the UI language: without a forced
 // textDirection, Gravity.START resolves by each label's own
 // paragraph direction, so "English" stuck left inside Hebrew UI.
 // Content views override with TEXT_DIRECTION_FIRST_STRONG after.
@@ -59,7 +59,7 @@ fun MainActivity.tv(text: String, size: Float, color: Int, bold: Boolean = false
        mono: Boolean = false, gravity: Int = Gravity.START): TextView =
     TextView(this).apply {
         this.text = text; textSize = size; setTextColor(color)
-        // Labels are never content (v1.7.0 percent-chip leak):
+        // Labels are never content (percent-chip leak):
         // no focus, no autofill harvesting, no view-state save/
         // restore, so a label like "0%"/"100%" cannot be inserted
         // into the editor by autofill/IME/state machinery.
@@ -89,7 +89,7 @@ fun MainActivity.cachedTypeface(mono: Boolean, bold: Boolean): Typeface {
 // M3 button semantics for every tappable control: accessibility
 // label describes the action, tooltip (long-press/hover) repeats
 // it for icon-only buttons, keyboard/switch focusable but never
-// touch-focusable (touch focus stole the editor keyboard, v1.2.0).
+// touch-focusable (touch focus stole the editor keyboard).
 fun View.m3Button(desc: String) {
     contentDescription = desc
     tooltipText = desc
@@ -192,7 +192,7 @@ fun MainActivity.makeTopBarCustom(title: String, left: View?, right: View?): Lin
     return row
 }
 
-// Settings subpage header (v1.4.1, user reference): back chevron in
+// Settings subpage header (user reference): back chevron in
 // a grey circle at the start, title start-aligned next to it.
 // LinearLayout + layoutDirection mirrors it in Hebrew RTL: circle
 // and title move to the right, chevron flips to point right.
@@ -261,7 +261,7 @@ fun MainActivity.searchPillRow(input: android.widget.EditText, onClose: () -> Un
 }
 
 /**
- * Search mode replaces the bottom pill (v1.5.2, user screenshot:
+ * Search mode replaces the bottom pill (user screenshot:
  * three stacked rows over text). ONE line: X circle + search pill
  * (search icon inside start, count inside end) + prev/next compact
  * circles. Narrow screens (<360dp) get a second slim row with

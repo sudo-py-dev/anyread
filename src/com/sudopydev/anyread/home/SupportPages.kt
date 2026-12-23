@@ -5,7 +5,7 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.LinearLayout
 
-// ---------- Support subpages (v1.10.2) ----------
+// ---------- Support subpages ----------
 // In-app pages from the Settings Support card: changelog, help and
 // legal. Body blocks separated by blank lines; "## " = heading.
 // Optional GitHub link row at the end (user tap -> browser).

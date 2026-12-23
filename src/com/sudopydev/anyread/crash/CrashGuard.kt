@@ -46,7 +46,7 @@ fun MainActivity.clearCrashLog() {
     catch (_: Throwable) { }
 }
 
-// ---- unclean-shutdown marker + breadcrumbs (v1.10.0) ----
+// ---- unclean-shutdown marker + breadcrumbs ----
 /** Marker writes come from several threads: after a clean stop, work
  *  still finishing in the background must not bring the marker back,
  *  or the next launch reports a crash that never happened. */

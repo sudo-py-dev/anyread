@@ -91,7 +91,7 @@ fun MainActivity.restoreState(state: Bundle): Boolean {
                         // Draft transport is UTF-8 (tagged), even
                         // when the file saves as windows-1255/
                         // UTF-16: decode as UTF-8, keep charset
-                        // for the next save only (v1.10.1).
+                        // for the next save only.
                         showEditor(uri, name, result,
                             DraftTransport.encode(text), null,
                             restoredDirty = state.getBoolean("dirty") &&

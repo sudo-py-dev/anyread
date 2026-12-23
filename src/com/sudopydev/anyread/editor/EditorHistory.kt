@@ -36,7 +36,7 @@ class EditorHistory(private val act: MainActivity, private val doc: EditorDocume
 
     private fun takeSnapshot() {
         // Never snapshot a streamed prefix: undoing to it would drop
-        // the tail (v1.10.1).
+        // the tail.
         if (doc.streamBusy || edit.text.length > UndoPolicy.MAX_SNAPSHOT_CHARS) return
         val now = edit.text.toString()
         if (now == state.lastSnapshot || doc.hasLeakedChrome(now)) return
@@ -80,7 +80,7 @@ class EditorHistory(private val act: MainActivity, private val doc: EditorDocume
         override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {
             // Capture removed segment + 2 chars context each side
             // (O(removed)) for the order-sensitive dirty fingerprint:
-            // a pure reorder must register dirty (v1.10.1).
+            // a pure reorder must register dirty.
             removedSegment = if (s != null && b > 0)
                 s.subSequence(a, minOf(a + b, s.length)) else ""
             editBefore = if (s != null)
@@ -88,7 +88,7 @@ class EditorHistory(private val act: MainActivity, private val doc: EditorDocume
             editAfter = if (s != null && a + b < s.length)
                 s.subSequence(a + b, minOf(a + b + 2, s.length)) else ""
             lastEditStart = a
-            // Chunk range the edit touches (v1.10.2 rolling hash):
+            // Chunk range the edit touches (rolling hash):
             // the new-text window over it re-hashes only those chunks.
             val range = tracker.chunkRangeFor(a, b)
             editWinStart = range.first; editWinEndOld = range.second

@@ -1,7 +1,7 @@
 package com.sudopydev.anyread
 
 /**
- * DESIGN TOKENS — the single source of truth (v1.4.1).
+ * DESIGN TOKENS — the single source of truth.
  *
  * Every color is defined ONCE here (Palette per theme + Tokens
  * constants); every spacing / radius / type / icon / size / motion
@@ -189,11 +189,11 @@ object Tokens {
  * true black / true white, one grey for body text, white pill primary.
  */
 class Palette(val dark: Boolean, val blackBg: Boolean = false) {
-    // v1.4.0 grey language, sampled programmatically from the user's
+    // Grey language, sampled programmatically from the user's
     // reference image: bg #1E1E1E, card/button #2C2C2E, hairline
     // #38383A, secondary text #96959A, toggle off #5C5C5E/#3F3F41,
     // toggle on #9A999E/#000000. Light mode mirrors the same greys.
-    // v1.4.1 dark style: "grey" = sampled #1E1E1E bg (default),
+    // Dark style: "grey" = sampled #1E1E1E bg (default),
     // "black" = true-black #000000 bg; cards/buttons stay sampled grey
     // in both so controls read the same on either background.
     val bg = when {
@@ -227,7 +227,7 @@ class Palette(val dark: Boolean, val blackBg: Boolean = false) {
     val codeNumber = if (dark) 0xFFFFFFFF.toInt() else 0xFF000000.toInt() // sampled white/black
     val codeComment = if (dark) 0xFF8A8A8F.toInt() else 0xFF6E6E73.toInt()
     val codeKey = if (dark) 0xFF9A999E.toInt() else 0xFF48484A.toInt() // sampled toggle-on grey
-    // Overlays / material (v1.4.1 tokens: defined once, used everywhere)
+    // Overlays / material (tokens: defined once, used everywhere)
     val scrimMenu = 0x33000000
     val scrimDialog = 0x66000000
     val onDanger = 0xFFFFFFFF.toInt()

@@ -8,7 +8,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 
-// ---------- Appearance subpage (v1.4.1, user reference) ----------
+// ---------- Appearance subpage (user reference) ----------
 // Large rounded option cards: selected = filled sampled grey with white
 // icon + label, unselected = transparent with a hairline outline and
 // grey icon + label. Row 1: System / Light / Dark. Row 2: Black
@@ -95,7 +95,7 @@ fun MainActivity.showAppearance() {
         makeSubpageTopBar(Strings["appearance"]) { showSettings() })
 }
 
-// ---------- Language subpage (v1.4.1, user reference) ----------
+// ---------- Language subpage (user reference) ----------
 // System / English / עברית (native names). Picking persists and flips
 // RTL live via rebuild().
 fun MainActivity.showLanguage() {
@@ -109,7 +109,7 @@ fun MainActivity.showLanguage() {
         makeSubpageTopBar(Strings["language"]) { showSettings() })
 }
 
-// ---------- Encoding subpage (v1.7.0, Settings only) ----------
+// ---------- Encoding subpage (Settings only) ----------
 // The choice is the default for new files; changing it queues conversion
 // of the current document on save (see MainActivity.encodingMode). There
 // is deliberately no encoding selector in the editor three-dots menu.

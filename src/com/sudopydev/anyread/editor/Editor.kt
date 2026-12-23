@@ -59,7 +59,7 @@ class EditorScreen(val act: MainActivity, private val request: EditorRequest) {
     val container = FrameLayout(act)
     /** Holds the text, clear of the floating bars. */
     val padded = FrameLayout(act)
-    // v1.7.0: this percent chip existed (hidden, text "0%") even in a
+    // This percent chip existed (hidden, text "0%") even in a
     // brand-new editor and leaked in as content. Now it is not added
     // to the hierarchy at all without a pending stream and starts with
     // the stream's real percent.
@@ -281,7 +281,7 @@ class EditorScreen(val act: MainActivity, private val request: EditorRequest) {
     private fun leave() = confirmLeave { act.hideKeyboard(); act.showHome() }
 
     private fun confirmLeave(action: () -> Unit) {
-        // Exact compare: a pure reorder must warn (v1.10.1).
+        // Exact compare: a pure reorder must warn.
         state.dirty = tracker.isDirtyExact(edit.text)
         if (!state.dirty) {
             pending?.cancelled = true
@@ -298,7 +298,7 @@ class EditorScreen(val act: MainActivity, private val request: EditorRequest) {
 
     private fun snapshot(): Bundle {
         // Never snapshot leaked chrome as a dirty buffer: a restored
-        // "0%" would re-poison the next editor (v1.7.0).
+        // "0%" would re-poison the next editor.
         val leakedNow = doc.hasLeakedChrome(edit.text ?: "")
         val dirtyNow = tracker.isDirtyExact(edit.text) && !leakedNow
         val len = if (leakedNow) 0 else edit.text.length

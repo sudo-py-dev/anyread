@@ -44,7 +44,7 @@ class EditorDocument(act: MainActivity, val request: EditorRequest) {
      *  saving would make that permanent: the original stays copy-only. */
     var lossy: Boolean
     // Leaked chrome must NEVER become content: loading placeholder
-    // (v1.5.3) and percent chip "0%" (v1.7.0) both appeared in New
+    // and percent chip "0%" both appeared in New
     // text with dirty + undo on, arriving after creation (autofill/
     // IME/state-restore harvesting an overlay label) or via a
     // poisoned restored buffer. PlaceholderGuard strips sole-content
@@ -55,7 +55,7 @@ class EditorDocument(act: MainActivity, val request: EditorRequest) {
     var userEdited: Boolean
     var version = 0 // bumped per edit; stale find/preview dies
 
-    // Stream safety (v1.10.1): pending.complete flips on the IO
+    // Stream safety: pending.complete flips on the IO
     // thread before the final chunk reaches the editor, so save/
     // undo/share gate on streamFlushedComplete (UI thread, set only
     // after the final append is in the editor), never on complete.
@@ -67,7 +67,7 @@ class EditorDocument(act: MainActivity, val request: EditorRequest) {
         get() = pending != null && !streamFlushedComplete && !streamIncomplete
 
     init {
-        // Encoding conversion (v1.7.0): existing files keep the detected
+        // Encoding conversion: existing files keep the detected
         // encoding unless the user changed Encoding in Settings while
         // this was the current document; then this open applies the
         // choice to save (dirty below, strict encode, honest dialog).
@@ -88,7 +88,7 @@ class EditorDocument(act: MainActivity, val request: EditorRequest) {
         // Internal transport is always UTF-8 (restored drafts, shared
         // text): decode those bytes as UTF-8 even when the file will be
         // SAVED in another encoding (state.charset). Decoding transport
-        // bytes as windows-1255/UTF-16 garbled them (v1.10.1).
+        // bytes as windows-1255/UTF-16 garbled them.
         val decodeCharset = request.bytesCharset ?: result.charset
         val decoded = decode(request.bytes, decodeCharset)
         lossy = request.restoredLossy || (request.bytesCharset == null &&

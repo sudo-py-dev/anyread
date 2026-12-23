@@ -3,7 +3,7 @@ package com.sudopydev.anyread
 import java.net.URLEncoder
 
 /**
- * Crash guard + minimal crash report (v1.8.0). Pure-JVM formatting
+ * Crash guard + minimal crash report. Pure-JVM formatting
  * rules, unit-tested. Privacy contract: a report contains ONLY app
  * version, Android version, device model, screen/action, exception
  * class and top stack frames (class.method:line). Never the exception
@@ -93,7 +93,7 @@ object CrashReport {
         if (log.isBlank()) 0
         else log.split("\n\n---\n\n").count { it.isNotBlank() }
 
-    // ---- unclean-shutdown detection (v1.10.0) ----
+    // ---- unclean-shutdown detection ----
     // A native PdfRenderer SIGSEGV or LMK/OOM kill never runs the
     // Java handler, so detection is persistent: a running marker +
     // breadcrumb sync-written before risky ops, cleared on clean

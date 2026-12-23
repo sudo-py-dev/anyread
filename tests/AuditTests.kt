@@ -1,6 +1,6 @@
 package com.sudopydev.anyread
 
-/** Regressions from the 1.11.0 audit; run by main() in TestMain.kt. */
+/** Regressions from a full audit; run by main() in TestMain.kt. */
 private fun partsOf(vararg entries: Pair<String, String>): Map<String, ByteArray> =
     entries.associate { (name, xml) -> name to xml.toByteArray() }
 

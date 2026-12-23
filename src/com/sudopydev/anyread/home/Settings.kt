@@ -11,7 +11,7 @@ fun MainActivity.showSettings() {
     val col = pageColumn(Tokens.Space.sm)
 
     with(GroupedList(this, col)) {
-        // Crash-guard row (v1.9.1, user: "I dont see the crash guard"):
+        // Crash-guard row (user: "I dont see the crash guard"):
         // live status, visible whether or not a crash was recorded.
         fun crashRow() {
             val count = CrashReport.reportCount(crashLog())
@@ -83,7 +83,7 @@ fun MainActivity.showSettings() {
         hairline()
         toggleRow(Strings["lineNumbers"], lineNumbers) { lineNumbers = it }
 
-        // Support (v1.10.2, user reference adapted to AnyRead):
+        // Support (user reference adapted to AnyRead):
         // grouped card, external arrows for What's new / Help Center,
         // chevrons for Send feedback / Legal. Sampled palette/tokens.
         sectionLabel(Strings["support"])

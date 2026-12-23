@@ -137,7 +137,7 @@ fun MainActivity.setScreen(screen: String, view: View, top: View?, bottom: Surfa
                 .start()
         }
     }
-    // Alpha safeguard (v1.9.0, PDF screenshot: top bar invisible):
+    // Alpha safeguard (PDF screenshot: top bar invisible):
     // if the enter animation is interrupted (pause, rapid screen
     // change, animator hiccup) alpha can stick below 1 forever.
     // Force final state once the animation should be done.

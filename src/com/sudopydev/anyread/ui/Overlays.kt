@@ -38,7 +38,7 @@ private class OverlayHost(val act: MainActivity, scrim: Int, val motion: Overlay
 
     init {
         act.hideKeyboard()
-        // Physical coordinates (v1.5.2 root cause): overlay must NOT
+        // Physical coordinates (root cause): overlay must NOT
         // inherit RTL, or FrameLayout mirrors the left margin and the
         // menu pins to the wrong edge, disconnected from its button.
         overlay.layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -214,7 +214,7 @@ fun MainActivity.showMenu(anchor: View, items: List<MenuItem>) {
     host.show(panel, lp, Strings["more"])
 }
 
-// Dialog standard (v1.5.2, user clear-recents screenshot): short
+// Dialog standard (user clear-recents screenshot): short
 // title at UI start, description under it (or title-only), TWO
 // equal-width action buttons IN A ROW: cancel grey + confirm
 // (destructive = red). RTL mirrors the row order. Single-action

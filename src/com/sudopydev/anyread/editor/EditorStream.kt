@@ -53,7 +53,7 @@ class EditorStream(private val screen: EditorScreen, private val pending: Pendin
     }
 
     /** Whole file is now IN the editor: save/undo/share unblock only
-     *  from here (v1.10.1 tail-drop fix). */
+     *  from here (tail-drop fix). */
     private fun finished() {
         pending.complete = true
         doc.streamFlushedComplete = true

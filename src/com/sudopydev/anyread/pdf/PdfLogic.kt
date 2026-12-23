@@ -39,7 +39,7 @@ object PdfLogic {
         Fit.WIDTH -> "width"; Fit.PAGE -> "page"; Fit.HEIGHT -> "height"
     }
 
-    /** Invert is opt-in only, never a dark-theme default (v1.9.0). */
+    /** Invert is opt-in only, never a dark-theme default. */
     fun invertDefault(pref: Boolean?): Boolean = pref ?: false
 
     /** Base scale (display px per bitmap px) for a fit mode. */

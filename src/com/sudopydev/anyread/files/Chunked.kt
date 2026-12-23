@@ -1,7 +1,7 @@
 package com.sudopydev.anyread
 
 /**
- * Pure-JVM load policy + chunking + file-type icons (v1.5.0).
+ * Pure-JVM load policy + chunking + file-type icons.
  * Big files load in parts: first part shown immediately, the rest
  * streamed in background; nothing here touches Android or the UI.
  */
@@ -162,7 +162,7 @@ class PendingTextLoad(val totalBytes: Long) {
 }
 
 /**
- * Streamed-file safety (v1.10.1): the loader's [PendingTextLoad.complete]
+ * Streamed-file safety: the loader's [PendingTextLoad.complete]
  * flips on the IO thread BEFORE the final chunk is flushed into the
  * editor, so it must never gate save/undo/share. Only
  * [flushedComplete] — set on the UI thread after the final append is

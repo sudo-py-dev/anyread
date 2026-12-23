@@ -6,13 +6,13 @@ import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 
 /**
- * Pure-JVM reliability rules (v1.6.0, unit-tested). Everything here is
+ * Pure-JVM reliability rules (unit-tested). Everything here is
  * Android-free so the save/dirty/caps/state decisions are proven by
  * tests, not by hope. UI files only wire these rules to views.
  */
 
-/** Order-sensitive text fingerprint (v1.10.1 pair/triple mixes,
- *  v1.10.2 position-weighted rolling hash): length + multiset mixes
+/** Order-sensitive text fingerprint (pair/triple mixes,
+ *  position-weighted rolling hash): length + multiset mixes
  *  + adjacent-pair/triple mixes + rolling = sum of mix(c_i) * BASE^i.
  *  Pair/triple mixes miss an adjacency-preserving reorder (swap two
  *  equal-length blocks between identical boundary chars: same
@@ -111,7 +111,7 @@ class DirtyTracker {
     // Exact baseline for the leave/share compare, bounded for memory:
     // a reference to the loaded/saved string (no copy) or, while
     // streaming, an append-built copy only while it stays small.
-    // v1.10.2: this is NO LONGER the gate — the rolling fingerprint
+    // This is not the gate — the rolling fingerprint
     // detects reorders at any size; exact compare only adds a check
     // when the baseline happens to be retained.
     private var baselineText: String? = ""
@@ -336,7 +336,7 @@ class DirtyTracker {
             (rollingValid && current.rolling != baseline.rolling)
     val isDirty: Boolean get() = forceDirty || fingerprintDirty()
     /** Dirty check for leave/share/state. The rolling fingerprint is
-     *  the gate at any size (v1.10.2); the retained exact baseline,
+     *  the gate at any size; the retained exact baseline,
      *  when available, is an additional check — never a cap that
      *  lets a >4M reorder through. */
     fun isDirtyExact(currentText: CharSequence): Boolean {
@@ -355,7 +355,7 @@ class DirtyTracker {
 /** Save serialization: one write in flight, extras queue (latest text
  *  re-saved after), never parallel truncating writes to one URI.
  *
- *  v1.10.1: finish() RELEASES the slot and reports whether a save was
+ *  finish() RELEASES the slot and reports whether a save was
  *  queued; the caller immediately starts that queued save, whose
  *  request() now returns START. The old finish() kept the slot held
  *  for the queued run, so the queued saveTo() re-queued itself and
@@ -411,7 +411,7 @@ class SaveGate {
     companion object { const val TIMEOUT_MS = 120_000L }
 }
 
-/** Actual-write serialization per URI (v1.10.2). The SaveGate
+/** Actual-write serialization per URI. The SaveGate
  *  watchdog abandons a hung save so the gate/UI unblock — but the
  *  abandoned write may still be running in the provider and finish
  *  LATER. Without this, that stale write landing after a newer save
@@ -449,7 +449,7 @@ object WriteSerializer {
     }
 }
 
-/** Internal text transport (v1.10.1): drafts/restored buffers and
+/** Internal text transport: drafts/restored buffers and
  *  shared text are ALWAYS UTF-8 inside the app, whatever encoding
  *  the file will be saved in. The file encoding applies only at
  *  write time (StrictEncode). Decoding UTF-8 transport bytes as
@@ -468,7 +468,7 @@ object DraftTransport {
 /** Post-write verification: SAF gives no atomic replace, so we write
  *  chunked, flush/close, then verify. The provider SIZE column is NOT
  *  proof: newly created SAF documents commonly report 0 or a stale
- *  size until the provider rescans (v1.7.0 false "Couldn't save" on a
+ *  size until the provider rescans (false "Couldn't save" on a
  *  16-byte Untitled). Content read-back is the proof; SIZE is only a
  *  fallback when read-back is unavailable, and unknown size (-1) is
  *  tolerated. Never fail a save whose bytes read back identical. */
@@ -659,7 +659,7 @@ object OfficeCaps {
 object PdfRenderPolicy {
     const val MAX_WIDTH = 2_048
     const val MAX_HEIGHT = 8_192
-    const val MAX_PIXELS = 3_000_000L // 12MB bitmap max (v1.10.0 memory)
+    const val MAX_PIXELS = 3_000_000L // 12MB bitmap max
     /** (w,h) for rendering a pageW x pageH page at ~targetWidth. */
     fun size(pageW: Int, pageH: Int, targetWidth: Int): Pair<Int, Int> {
         val wide = targetWidth.coerceIn(320, MAX_WIDTH)

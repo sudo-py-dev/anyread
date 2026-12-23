@@ -320,7 +320,7 @@ private fun MainActivity.swipeToRemove(row: View, allowed: () -> Boolean, onRemo
 }
 
 fun MainActivity.newTextFile() {
-    // New files use the Settings encoding choice (v1.7.0).
+    // New files use the Settings encoding choice.
     showEditor(null, Strings["untitled"],
         Detect.Result(Detect.Kind.TEXT,
             EncodingChoice.charsetName(encodingMode),

@@ -5,7 +5,7 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * Pure-JVM editor visibility guard (unit-tested). v1.3.1: an opened .txt
+ * Pure-JVM editor visibility guard (unit-tested). An opened .txt once
  * rendered completely blank because applyWrap() detached the editor row.
  * These rules back the runtime self-heal in Editor.kt so a non-empty file
  * can never sit in an empty/invisible editor, and editor colors are
@@ -54,7 +54,7 @@ object EditorGuard {
 }
 
 /**
- * Content direction for the editor gutter (v1.3.2). The gutter belongs on
+ * Content direction for the editor gutter. The gutter belongs on
  * the text-start side of the FILE, not the UI language: an English file in
  * a Hebrew UI gets a left gutter, a Hebrew file in an English UI gets a
  * right gutter. Majority of strong letters wins (so code with a few Hebrew
@@ -92,7 +92,7 @@ object ContentDirection {
 }
 
 /**
- * Gutter line-number mapping (v1.3.2): which visual (wrapped) lines start a
+ * Gutter line-number mapping: which visual (wrapped) lines start a
  * logical line, and that logical line's number. The number is drawn at the
  * first visual line's exact baseline (TextView.getLineBounds), so wrapped
  * continuations never get a number and numbers never drift.
@@ -122,7 +122,7 @@ object GutterMath {
 }
 
 /**
- * Appearance / language choices (v1.4.1, reference settings screens).
+ * Appearance / language choices (reference settings screens).
  * Pure rules so persistence + migration are unit-tested:
  * - theme: "system" | "light" | "dark" (anything else = system)
  * - darkStyle: "grey" (#1E1E1E sampled bg, default) | "black"
@@ -133,7 +133,7 @@ object GutterMath {
  *   the old behavior (device locale decided).
  */
 /**
- * UI direction rules (v1.5.2). Labels follow the UI language, never
+ * UI direction rules. Labels follow the UI language, never
  * their own: "English" inside Hebrew UI aligns right (start), and
  * "עברית" inside English UI aligns left. Content (editor/MD/office)
  * keeps its own first-strong direction instead.
@@ -148,7 +148,7 @@ object UiDirection {
     fun isolate(text: String): String = "\u2068" + text + "\u2069"
 }
 
-/** Menu anchoring (v1.5.2): physical left edge of the menu panel.
+/** Menu anchoring: physical left edge of the menu panel.
  *  RTL: menu's left edge aligns with the anchor's left edge (three-dots
  *  top-left -> menu under it on the left; + bottom-left -> menu above
  *  it on the left). LTR: menu's right edge aligns with anchor's right.
@@ -176,7 +176,7 @@ object MenuAnchor {
             maxOf(minOf(minW, maxW), minOf(maxW, screenWidth - 2 * margin)))
 }
 
-/** Search-mode layout (v1.5.2): one line when it fits, else two. */
+/** Search-mode layout: one line when it fits, else two. */
 object SearchLayout {
     fun rows(widthDp: Int): Int = if (widthDp >= 360) 1 else 2
 }
@@ -211,7 +211,7 @@ object SettingsLogic {
 }
 
 /**
- * Leaked-chrome guard (v1.5.3 placeholder, v1.7.0 percent chip).
+ * Leaked-chrome guard (placeholder, percent chip).
  * "Loading file…" / "טוען קובץ…" and later "0%" kept appearing as
  * EDITOR CONTENT on New text (dirty dot on, undo enabled) even though
  * no code path setTexts them into the editor: the strings exist only
@@ -289,7 +289,7 @@ object PlaceholderGuard {
 }
 
 /**
- * Encoding choice (v1.7.0, Settings only — never in the three-dots
+ * Encoding choice (Settings only — never in the three-dots
  * menu). The persisted choice is the default for NEW files (and
  * shared-text buffers). An existing file keeps its detected encoding
  * on save unless the user changes the choice in Settings while that

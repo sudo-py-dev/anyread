@@ -153,7 +153,7 @@ fun main() {
         "1255 round trip")
 
 
-    // --- v1.3.0 detection: HTML / SVG ---
+    // --- detection: HTML / SVG ---
     eq(Detect.detect("page.html", null, "<p>hi</p>".toByteArray()).kind, Detect.Kind.HTML, "ext html")
     eq(Detect.detect("page.htm", null, "hi".toByteArray()).kind, Detect.Kind.HTML, "ext htm")
     eq(Detect.detect("icon.svg", null, "<svg></svg>".toByteArray()).kind, Detect.Kind.SVG, "ext svg")
@@ -252,7 +252,7 @@ fun main() {
     check(Sizing.TOUCH_MIN_DP >= 48, "touch min 48")
 
 
-    // --- v1.3.1 blank-editor regression ---
+    // --- blank-editor regression ---
     // Root cause was applyWrap() detaching editorRow on first open.
     val editorSrc = try {
         moduleSource("Editor")
@@ -288,7 +288,7 @@ fun main() {
             "editor text != bg dark=$dark")
     }
 
-    // --- v1.3.2 gutter direction / alignment / pill proportions ---
+    // --- gutter direction / alignment / pill proportions ---
     // English file in Hebrew UI: gutter left (content wins over UI).
     check(!ContentDirection.isRtl("Hello world, this is English text.", true),
         "dir: english content LTR even in hebrew UI")
@@ -334,7 +334,7 @@ fun main() {
         "content clearance = nav + margin + pill + gap")
     eq(Sizing.findBottomMarginDp(24), 24 + 12 + 56 + 10,
         "find pill above bottom pill")
-    // v1.4.0: pill close to bottom, natural keyboard, sampled greys.
+    // Pill close to bottom, natural keyboard, sampled greys.
     eq(Sizing.PILL_BOTTOM_MARGIN_DP, 12, "pill 12dp above nav inset")
     eq(Sizing.PILL_CONTENT_GAP_DP, 8, "content gap 8dp, no dead zone")
     check(!editorSrc.contains("if (text.isEmpty())"),
@@ -365,7 +365,7 @@ fun main() {
     check(!editorSrc.contains("getLineBaseline"), "no manual baseline drift math")
     check(editorSrc.contains("bottomInset()"), "editor viewport ends above pill")
 
-    // v1.4.1: Appearance / Language subpages like the user references.
+    // Appearance / Language subpages like the user references.
     eq(SettingsLogic.normalizeTheme("dark"), "dark", "theme dark kept")
     eq(SettingsLogic.normalizeTheme("light"), "light", "theme light kept")
     eq(SettingsLogic.normalizeTheme(null), "system", "theme null = system")
@@ -409,7 +409,7 @@ fun main() {
         "version string 0.0.1 both languages")
     check(stringsSrc.contains("\"appearance\" to \"מראה\""), "appearance hebrew string")
 
-// v1.4.1 tokens: single source, no magic values elsewhere.
+// Tokens: single source, no magic values elsewhere.
     val allSrc = allSources()
     val hexRe = Regex("0x[0-9A-Fa-f]{6,}")
     val dpRe = Regex("\\bdpF?\\(\\s*[0-9]")
@@ -432,7 +432,7 @@ fun main() {
     check(Tokens.Size.touchMin >= 48 && Tokens.Size.pillItem >= 48 &&
         Tokens.Size.saveCircle >= 48 && Tokens.Size.topCircle >= 48,
         "all button targets >= 48dp (M3)")
-    // v1.4.1 M3 audit greps.
+    // M3 audit greps.
     val mainAll = mainSrc + homeSrc + editorSrc
     check(mainSrc.contains("tooltipText = desc"), "icon buttons get tooltip label")
     check(mainSrc.contains("fun View.m3Button"), "shared M3 button semantics")
@@ -453,7 +453,7 @@ fun main() {
         "light icon on tonal circle contrast >= 3:1")
 
 
-    // ---- v1.5.0: one icon per file type, distinct by type ----
+    // ---- one icon per file type, distinct by type ----
     val iconExpect = mapOf(
         Detect.Kind.TEXT to "text", Detect.Kind.MARKDOWN to "markdown",
         Detect.Kind.HTML to "globe", Detect.Kind.SVG to "image",
@@ -478,7 +478,7 @@ fun main() {
     check(home150.contains("LoadPolicy.HOME_BATCH"), "home rows batched")
     check(home150.contains("checkStale"), "stale recents checked async")
 
-    // ---- v1.5.0: load policy thresholds ----
+    // ---- load policy thresholds ----
     check(!LoadPolicy.isChunkedText(2L * 1024 * 1024), "2MB text not chunked")
     check(LoadPolicy.isChunkedText(2L * 1024 * 1024 + 1), ">2MB text chunked")
     check(LoadPolicy.isBig(21L * 1024 * 1024) && !LoadPolicy.isBig(20L * 1024 * 1024),
@@ -488,8 +488,8 @@ fun main() {
     eq(LoadPolicy.percent(5, 0), 0, "percent unknown total")
     check(LoadPolicy.FIRST_PART_BYTES < LoadPolicy.PART_BYTES, "first part smaller")
 
-    // ---- v1.5.0: chunker never corrupts text ----
-    // Chunker.parts removed as dead code (v1.6.0); test safeCut the
+    // ---- chunker never corrupts text ----
+    // Chunker.parts removed as dead code; test safeCut the
     // same way streamText uses it: cut, decode, carry the remainder.
     fun chunkedDecode(bytes: ByteArray, charset: String, part: Int): String {
         val cs = java.nio.charset.Charset.forName(charset)
@@ -524,7 +524,7 @@ fun main() {
     roundTrip("emoji 😀🎉 test ".repeat(3000), "UTF-16LE", 999,
         "chunker surrogate pairs utf16")
 
-    // ---- v1.5.0: big fixtures, chunk logic timing-bounded ----
+    // ---- big fixtures, chunk logic timing-bounded ----
     val bigTxt = buildString {
         for (i in 1..200_000) append("line ").append(i).append(" שלום hello world\n")
     }
@@ -547,13 +547,13 @@ fun main() {
     eq(Detect.detect("big.json", "application/json",
         bigJson.take(4096).toByteArray()).kind, Detect.Kind.JSON, "large json detected")
 
-    // ---- v1.5.0: find capped + fast on big text ----
+    // ---- find capped + fast on big text ----
     val hits = FindEngine.findAll(bigTxt, "hello")
     eq(hits.size, LoadPolicy.FIND_MAX_MATCHES, "find capped at max matches")
     eq(FindEngine.findAll("aAaA", "a").size, 4, "find ignore case")
     check(FindEngine.findAll(bigTxt, "zzz-not-present").isEmpty(), "find no match")
 
-    // ---- v1.5.0: no whole-file read on open path for chunked text ----
+    // ---- no whole-file read on open path for chunked text ----
     val main150 = moduleSource("MainActivity")
     check(main150.contains("streamText"), "chunked stream path exists")
     check(main150.contains("recentsCache"), "recents cached in memory")
@@ -569,7 +569,7 @@ fun main() {
     check(pdf150.contains("PDF_CACHE_BYTES"), "pdf cache byte-bounded")
 
 
-    // ---- v1.5.0 E: save/search/menu/+ /icon fill ----
+    // ---- save/search/menu/+ /icon fill ----
     check(!editor150.contains("saveCircle"), "E1 no save circle in pill")
     check(editor150.contains("MenuItem(Strings[\"save\"]"), "E1 save in overflow menu")
     check(main150.contains("fun MainActivity.searchPillRow"), "E2 clean search pill component")
@@ -586,7 +586,7 @@ fun main() {
     check(!surface150.contains("fillType = Path.FillType.EVEN_ODD"), "E4 no even-odd fill")
 
 
-    // ---- v1.5.1: + at side, full RTL/LTR text ----
+    // ---- + at side, full RTL/LTR text ----
     check(UiDirection.startIsRight(true) && !UiDirection.startIsRight(false),
         "start side right in RTL, left in LTR")
     check(UiDirection.endIsRight(false) && !UiDirection.endIsRight(true),
@@ -641,7 +641,7 @@ fun main() {
         "HTML per-block first-strong direction")
     check(office150.contains("IME_ACTION_SEARCH"), "office search Enter = next")
 
-    // ---- v1.5.2: left/right anchoring + self-audit sweep ----
+    // ---- left/right anchoring + self-audit sweep ----
     // RTL three-dots at left (anchorLeft=20,w=48) -> menu left edge 20
     eq(MenuAnchor.x(20, 48, 240, 412, 16, true), 20, "RTL menu under left button")
     // RTL + bottom-left same
@@ -676,7 +676,7 @@ fun main() {
         surface152.contains("pal.searchStroke"),
         "pill flat sampled token fill+stroke, no gradient variant")
     check(!main150.contains("liquidTouch"), "no surface gradient on buttons")
-    // ---- v1.5.3: placeholder leak, real sequence simulation ----
+    // ---- placeholder leak, real sequence simulation ----
     // New file flow: bytes empty -> sanitize -> editor empty, dirty
     // false, undo empty. Then external one-shot insertion of the
     // placeholder into the empty editor (autofill/IME/state class,
@@ -686,7 +686,7 @@ fun main() {
     eq(PlaceholderGuard.sanitizeInitial(true, "Untitled.txt", "Loading file…"), "",
         "new file placeholder initial dropped")
     eq(PlaceholderGuard.sanitizeInitial(false, "Untitled.txt", "טוען קובץ…"),
-        "טוען קובץ…", "opened untitled file keeps genuine content (v1.6.0)")
+        "טוען קובץ…", "opened untitled file keeps genuine content")
     eq(PlaceholderGuard.sanitizeInitial(false, "notes.txt", "Loading file…"),
         "Loading file…", "genuine existing file content kept")
     eq(PlaceholderGuard.sanitizeInitial(false, "notes.txt", "hello"), "hello",
@@ -716,7 +716,7 @@ fun main() {
     check(editor153.contains("state.dirty = tracker.isDirty"),
         "dirty only vs baseline fingerprint")
     check(!editor153.contains("text = \"0%\""),
-        "no canned 0% chip anywhere in editor (v1.7.0)")
+        "no canned 0% chip anywhere in editor")
     val main153 = moduleSource("MainActivity")
     check(main153.contains("captureKeyboardTarget") &&
         main153.contains("restoreKeyboard(keyboardTarget)"),
@@ -743,7 +743,7 @@ fun main() {
         surface153.contains("name == \"settings\""),
         "gear even-odd center hole, winding elsewhere")
 
-    // ---- v1.6.0: reliability pass ----
+    // ---- reliability pass ----
     // Dirty tracker: edits during save stay dirty (baseline=snapshot)
     val tracker = DirtyTracker()
     tracker.reset("hello")
@@ -777,7 +777,7 @@ fun main() {
     eq(gate.request(), SaveGate.Decision.QUEUED, "save gate second queues")
     eq(gate.request(), SaveGate.Decision.QUEUED, "save gate third queues")
     check(gate.finish(), "save gate finish runs queued")
-    // v1.10.1: finish RELEASES the slot so the queued save starts;
+    // finish RELEASES the slot so the queued save starts;
     // the old held-slot semantics re-queued it forever.
     check(!gate.busy, "save gate released for queued run")
     eq(gate.request(), SaveGate.Decision.START, "queued save starts")
@@ -921,7 +921,7 @@ fun main() {
     check(Markdown.parseInline("a [b](u) c").any { it.text == "b" && it.link == "u" },
         "md inline link text")
 
-    // ---- v1.6.0 grep guards (wiring) ----
+    // ---- grep guards (wiring) ----
     val main160 = moduleSource("MainActivity")
     val editor160 = moduleSource("Editor")
     val pdf160 = moduleSource("PdfView")
@@ -997,7 +997,7 @@ fun main() {
     check(Strings.parityOk(), "HE/EN parity after new strings")
     check(Strings["version"].contains("0.0.1"), "version string 0.0.1")
 
-    // ---- v1.7.0: AnyRead rebrand + icon + percent-chip leak ----
+    // ---- AnyRead rebrand + icon + percent-chip leak ----
     val wasHebrew = Strings.hebrew
     Strings.hebrew = false
     eq(Strings["app"], "AnyRead", "app name EN AnyRead")
@@ -1103,7 +1103,7 @@ fun main() {
         main170.contains("restoredBrandNew = brandNew"),
         "restore of leaked chip opens empty/clean")
 
-    // ---- v1.7.0 encoding (Settings only) ----
+    // ---- encoding (Settings only) ----
     eq(EncodingChoice.ids.size, 9, "nine encoding choices")
     eq(EncodingChoice.normalize("bogus"), "UTF-8", "encoding normalize fallback")
     eq(EncodingChoice.normalize(null), "UTF-8", "encoding normalize null")
@@ -1174,7 +1174,7 @@ fun main() {
     check(Strings.parityOk(), "HE/EN parity after encoding strings")
 
 
-    // ---- v1.7.1: save verify by content, stale provider SIZE ----
+    // ---- save verify by content, stale provider SIZE ----
     // Screenshot repro: new Untitled "hello this is co" (16 bytes),
     // provider reports SIZE 0 right after SAF create+write.
     val hello = "hello this is co".toByteArray(Charsets.UTF_8)
@@ -1246,7 +1246,7 @@ fun main() {
     check(!editor171.contains("Size mismatch after save"),
         "old size-only failure path gone")
 
-    // --- v1.8.0 crash report: minimal, no personal data ---
+    // --- crash report: minimal, no personal data ---
     val secretError = IllegalStateException(
         "failed content://com.example/secret-file.pdf for user@example.com")
     val info = CrashReport.fromThrowable("1.8.0", "Android 15 (API 35)",
@@ -1312,7 +1312,7 @@ fun main() {
         pdf180.contains("drawNote"),
         "pdf page count once at open + failed page says so")
 
-    // ---- v1.9.0 PDF viewer logic (screenshot: wide strip, 5/1) ----
+    // ---- PDF viewer logic (screenshot: wide strip, 5/1) ----
     // Invert opt-in only, never dark default
     check(!PdfLogic.invertDefault(null), "pdf invert default off")
     check(PdfLogic.invertDefault(true), "pdf invert remembered on")
@@ -1396,7 +1396,7 @@ fun main() {
         "top bar alpha safeguard wired")
 
 
-    // ---- v1.10.0 crash guard discoverable (user: don't see it) ----
+    // ---- crash guard discoverable (user: don't see it) ----
     eq(CrashReport.reportCount(""), 0, "crash count empty")
     eq(CrashReport.reportCount("  "), 0, "crash count blank")
     eq(CrashReport.reportCount(report), 1, "crash count one")
@@ -1445,7 +1445,7 @@ fun main() {
         "shield icon material path")
 
 
-    // ---- v1.10.0 unclean shutdown + PDF native serialization ----
+    // ---- unclean shutdown + PDF native serialization ----
     val crumb110 = CrashReport.Breadcrumb("1.10.0", "pdf", "pdf render",
         "page 1 of 5 pt 1190x842 bmp 1600x1132")
     val crumbText = CrashReport.formatBreadcrumb(crumb110)
@@ -1509,7 +1509,7 @@ fun main() {
         "breadcrumbs before native pdf ops")
     check(Strings.parityOk(), "HE/EN parity closed strings")
 
-    // ---- v1.10.1: 4 source-review bugs (b19656c) ----
+    // ---- 4 source-review bugs (b19656c) ----
     // 1) Queued save must start after finish; failure drops queue
     //    and releases gate; hung save times out, stale token dead.
     val gate1101 = SaveGate()
@@ -1664,7 +1664,7 @@ fun main() {
         "1101 EOF first part passes no pending")
 
 
-    // ---- v1.10.2: no example report; timed-out write race;
+    // ---- no example report; timed-out write race;
     //      >4M reorder; Settings Support section ----
     // Example/sample crash report completely gone (user).
     val crash1102 = source("Crash")
