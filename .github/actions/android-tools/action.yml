@@ -1,0 +1,24 @@
+name: Android build tools
+description: The pinned Kotlin compiler, JDK 17 and the Android SDK parts build.sh needs.
+
+runs:
+  using: composite
+  steps:
+    - name: Install the pinned Kotlin compiler
+      shell: bash
+      env:
+        KOTLIN_VERSION: 2.0.21
+        KOTLIN_SHA256: 0352c0a45bd22f80f6b26e485cd04da8047baa5de54865281fb9f89a4a7bcf2a
+      run: |
+        curl -fsSL --retry 3 -o "$RUNNER_TEMP/kotlin.zip" \
+          "https://github.com/JetBrains/kotlin/releases/download/v$KOTLIN_VERSION/kotlin-compiler-$KOTLIN_VERSION.zip"
+        echo "$KOTLIN_SHA256  $RUNNER_TEMP/kotlin.zip" | sha256sum --check
+        unzip -q "$RUNNER_TEMP/kotlin.zip" -d "$RUNNER_TEMP"
+        echo "KOTLINC=$RUNNER_TEMP/kotlinc/bin/kotlinc" >> "$GITHUB_ENV"
+        echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+
+    - name: Install the Android SDK parts
+      shell: bash
+      run: |
+        yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+          "platforms;android-35" "build-tools;35.0.0" > /dev/null || true

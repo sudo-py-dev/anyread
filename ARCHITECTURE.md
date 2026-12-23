@@ -59,7 +59,7 @@ All sources live in `src/com/sudopydev/glassreader/`:
 Supporting pieces: `AndroidManifest.xml` (intent filters by MIME type and
 extension; **zero permissions**), `res/` (launcher icon, base strings and
 styles; most UI is built in code), `tests/` (JVM test suite), `test.sh`,
-`build.sh`, and `.github/workflows/ci.yml`.
+`build.sh`, and `.github/workflows/`.
 
 ## Screens and navigation
 
