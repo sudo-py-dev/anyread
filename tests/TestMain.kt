@@ -26,6 +26,21 @@ fun zipOf(vararg entries: Pair<String, String>): ByteArray {
 }
 
 fun main() {
+    // The app's own sources, for the checks that guard how it is written.
+    val mainSrc = moduleSource("MainActivity")
+    val homeSrc = moduleSource("Home")
+    val editorSrc = moduleSource("Editor")
+    val officeSrc = moduleSource("OfficeView")
+    val pdfSrc = moduleSource("PdfView")
+    val queueSrc = source("PdfRenderQueue")
+    val previewSrc = source("Preview")
+    val htmlSrc = source("HtmlSafe")
+    val surfaceSrc = source("Surface")
+    val tokensSrc = source("Tokens")
+    val stringsSrc = source("Strings")
+    val crashSrc = source("Crash")
+    val manifest = java.io.File("AndroidManifest.xml").readText()
+
     // --- Detection: magic beats extension ---
     val pdf = "%PDF-1.7\n...".toByteArray()
     eq(Detect.detect("notes.txt", "text/plain", pdf).kind, Detect.Kind.PDF, "misnamed pdf")
@@ -254,9 +269,6 @@ fun main() {
 
     // --- blank-editor regression ---
     // Root cause was applyWrap() detaching editorRow on first open.
-    val editorSrc = try {
-        moduleSource("Editor")
-    } catch (e: Exception) { "" }
     check(editorSrc.isNotEmpty(), "editor source readable for regression grep")
     check(!editorSrc.contains("removeView(editorRow)"),
         "REGRESSION: applyWrap must never detach editorRow")
@@ -346,16 +358,13 @@ fun main() {
     check(editorSrc.contains("baseline - edit.scrollY") ||
         editorSrc.contains("getLineBounds(visual, rect) - edit.scrollY"),
         "gutter baseline scroll-corrected")
-    val surfaceSrc = source("Tokens")
     for (hex in listOf("0xFF1E1E1E", "0xFF2C2C2E", "0xFF343436", "0xFF4B4B4D",
         "0xFF98989C", "0xFF66656A", "0xFF5C5C5E", "0xFF9A999E", "0xFFA09FA4"))
-        check(surfaceSrc.contains(hex), "sampled grey in palette: " + hex)
-    val homeSrc = moduleSource("Home")
+        check(tokensSrc.contains(hex), "sampled grey in palette: " + hex)
     check(homeSrc.contains("kindIcon"), "home file-type icons")
     check(!homeSrc.contains("else -> \"grid\""), "txt icon is not grid")
     check(homeSrc.contains("searchRecents"), "search recents >8")
     check(homeSrc.contains("\"plus\""), "one + button opens Open/New menu")
-    val mainSrc = moduleSource("MainActivity")
     check(mainSrc.contains("keyboardGeneration"), "pending keyboard cannot re-open")
     check(mainSrc.contains("navInsetPx"), "real nav inset anchors pill")
     // Regression greps: gutter side from content, exact baseline API.
@@ -402,9 +411,8 @@ fun main() {
     check(mainSrc.contains("\"language\" -> showLanguage()"), "rebuild stays on language")
     check(mainSrc.contains("darkStyle") && mainSrc.contains("langMode"),
         "dark style + language persisted prefs")
-    check(surfaceSrc.contains("blackBg") && surfaceSrc.contains("0xFF000000"),
+    check(tokensSrc.contains("blackBg") && tokensSrc.contains("0xFF000000"),
         "palette true-black variant")
-    val stringsSrc = source("Strings")
     check(stringsSrc.contains("Version 0.0.1") && stringsSrc.contains("גרסה 0.0.1"),
         "version string 0.0.1 both languages")
     check(stringsSrc.contains("\"appearance\" to \"מראה\""), "appearance hebrew string")
@@ -470,13 +478,12 @@ fun main() {
         FileIcons.iconFor(Detect.Kind.HTML) != FileIcons.iconFor(Detect.Kind.DOCX) &&
         FileIcons.iconFor(Detect.Kind.CSV) != FileIcons.iconFor(Detect.Kind.XLSX),
         "json/html/csv icons distinct from txt/docx/xlsx")
-    val home150 = moduleSource("Home")
-    check(!home150.contains("chevR\")") || home150.contains("showSettings"),
+    check(!homeSrc.contains("chevR\")") || homeSrc.contains("showSettings"),
         "home rows: no chevron icon in recents")
-    check(!home150.contains("Radius.tile"), "home rows: no tile behind icon")
-    check(home150.contains("Tokens.Icon.fileRow"), "home row single token icon")
-    check(home150.contains("LoadPolicy.HOME_BATCH"), "home rows batched")
-    check(home150.contains("checkStale"), "stale recents checked async")
+    check(!homeSrc.contains("Radius.tile"), "home rows: no tile behind icon")
+    check(homeSrc.contains("Tokens.Icon.fileRow"), "home row single token icon")
+    check(homeSrc.contains("LoadPolicy.HOME_BATCH"), "home rows batched")
+    check(homeSrc.contains("checkStale"), "stale recents checked async")
 
     // ---- load policy thresholds ----
     check(!LoadPolicy.isChunkedText(2L * 1024 * 1024), "2MB text not chunked")
@@ -554,36 +561,31 @@ fun main() {
     check(FindEngine.findAll(bigTxt, "zzz-not-present").isEmpty(), "find no match")
 
     // ---- no whole-file read on open path for chunked text ----
-    val main150 = moduleSource("MainActivity")
-    check(main150.contains("streamText"), "chunked stream path exists")
-    check(main150.contains("recentsCache"), "recents cached in memory")
-    check(main150.contains("Icons.prewarm"), "icons prewarmed off UI")
-    check(main150.contains("showLoadProgress"), "big file progress shown")
-    val editor150 = moduleSource("Editor")
-    check(editor150.contains("pending.onAppend"), "editor appends streamed parts")
-    check(editor150.contains("LoadPolicy.TINT_MAX_CHARS"), "tint bounded window")
-    check(editor150.contains("FIND_ASYNC_CHARS"), "find async for big text")
-    val office150 = moduleSource("OfficeView")
-    check(office150.contains("OFFICE_BATCH"), "office blocks batched")
-    val pdf150 = moduleSource("PdfView")
-    check(pdf150.contains("PDF_CACHE_BYTES"), "pdf cache byte-bounded")
+    check(mainSrc.contains("streamText"), "chunked stream path exists")
+    check(mainSrc.contains("recentsCache"), "recents cached in memory")
+    check(mainSrc.contains("Icons.prewarm"), "icons prewarmed off UI")
+    check(mainSrc.contains("showLoadProgress"), "big file progress shown")
+    check(editorSrc.contains("pending.onAppend"), "editor appends streamed parts")
+    check(editorSrc.contains("LoadPolicy.TINT_MAX_CHARS"), "tint bounded window")
+    check(editorSrc.contains("FIND_ASYNC_CHARS"), "find async for big text")
+    check(officeSrc.contains("OFFICE_BATCH"), "office blocks batched")
+    check(pdfSrc.contains("PDF_CACHE_BYTES"), "pdf cache byte-bounded")
 
 
     // ---- save/search/menu/+ /icon fill ----
-    check(!editor150.contains("saveCircle"), "E1 no save circle in pill")
-    check(editor150.contains("MenuItem(Strings[\"save\"]"), "E1 save in overflow menu")
-    check(main150.contains("fun MainActivity.searchPillRow"), "E2 clean search pill component")
-    check(main150.contains("pal.searchStroke"), "E2/E3 sampled search stroke token")
-    check(main150.contains("fun MainActivity.searchModeBar"), "E2 search mode single line")
-    check(editor150.contains("searchModeBar(findInput, findCount"), "E2 editor search one line")
-    check(office150.contains("searchModeBar(findInput, findCount"), "E2 office search one line")
-    check(home150.contains("searchPillRow(input)"), "E2 recents search clean")
-    check(home150.contains("\"plus\""), "E5 one + action button")
-    check(!home150.contains("surfacePill(Strings[\"open\"]"), "E5 two home pills removed")
-    check(main150.contains("Tokens.Radius.menu"), "E6 large rounded menu card")
-    val surface150 = source("Surface")
-    check(surface150.contains("Path.FillType.WINDING"), "E4 icon fill winding (no fragments)")
-    check(!surface150.contains("fillType = Path.FillType.EVEN_ODD"), "E4 no even-odd fill")
+    check(!editorSrc.contains("saveCircle"), "no save circle in pill")
+    check(editorSrc.contains("MenuItem(Strings[\"save\"]"), "save in overflow menu")
+    check(mainSrc.contains("fun MainActivity.searchPillRow"), "clean search pill component")
+    check(mainSrc.contains("pal.searchStroke"), "sampled search stroke token")
+    check(mainSrc.contains("fun MainActivity.searchModeBar"), "search mode single line")
+    check(editorSrc.contains("searchModeBar(findInput, findCount"), "editor search one line")
+    check(officeSrc.contains("searchModeBar(findInput, findCount"), "office search one line")
+    check(homeSrc.contains("searchPillRow(input)"), "recents search clean")
+    check(homeSrc.contains("\"plus\""), "one + action button")
+    check(!homeSrc.contains("surfacePill(Strings[\"open\"]"), "two home pills removed")
+    check(mainSrc.contains("Tokens.Radius.menu"), "large rounded menu card")
+    check(surfaceSrc.contains("Path.FillType.WINDING"), "icon fill winding (no fragments)")
+    check(!surfaceSrc.contains("fillType = Path.FillType.EVEN_ODD"), "no even-odd fill")
 
 
     // ---- + at side, full RTL/LTR text ----
@@ -593,53 +595,51 @@ fun main() {
         "+ end corner right in LTR, left in RTL")
     eq(UiDirection.isolate("English"), "\u2068English\u2069", "bidi isolate wraps label")
     eq(UiDirection.isolate("עברית"), "\u2068עברית\u2069", "bidi isolate hebrew label")
-    check(main150.contains("textDirection = uiTextDirection()"),
+    check(mainSrc.contains("textDirection = uiTextDirection()"),
         "tv forces UI text direction (labels follow UI, not own language)")
-    check(main150.contains("input.textDirection = uiTextDirection()"),
+    check(mainSrc.contains("input.textDirection = uiTextDirection()"),
         "search input placeholder/cursor UI-start")
-    check(main150.contains("val rtl = Strings.hebrew"),
+    check(mainSrc.contains("val rtl = Strings.hebrew"),
         "menu anchor uses app language, not system locale")
-    check(!main150.contains("resources.configuration.layoutDirection"),
+    check(!mainSrc.contains("resources.configuration.layoutDirection"),
         "no system-direction menu anchor left")
-    check(main150.contains("panel.pivotX = if (rtl) 0f else width.toFloat()"),
+    check(mainSrc.contains("panel.pivotX = if (rtl) 0f else width.toFloat()"),
         "menu grows from anchor side, mirrored")
-    check(home150.contains("Gravity.BOTTOM or Gravity.END"),
+    check(homeSrc.contains("Gravity.BOTTOM or Gravity.END"),
         "+ button at end-bottom side corner")
-    check(home150.contains("tv(bidi(label), Tokens.Type.titlePlus"),
+    check(homeSrc.contains("tv(bidi(label), Tokens.Type.titlePlus"),
         "language rows bidi-isolated at UI start")
-    check(home150.contains("tv(act.bidi(value), Tokens.Type.label"),
+    check(homeSrc.contains("tv(act.bidi(value), Tokens.Type.label"),
         "settings values bidi-isolated")
-    check(editor150.contains("TEXT_DIRECTION_FIRST_STRONG") &&
-        office150.contains("TEXT_DIRECTION_FIRST_STRONG"),
+    check(editorSrc.contains("TEXT_DIRECTION_FIRST_STRONG") &&
+        officeSrc.contains("TEXT_DIRECTION_FIRST_STRONG"),
         "content keeps own first-strong direction")
 
 
     check(SearchLayout.rows(412) == 1 && SearchLayout.rows(360) == 1,
         "search one line at phone width")
     check(SearchLayout.rows(320) == 2, "search max two rows narrow")
-    check(editor150.contains("act.bottomBar?.visibility = View.GONE"),
+    check(editorSrc.contains("act.bottomBar?.visibility = View.GONE"),
         "search hides undo/redo/search pill")
-    check(office150.contains("bottomBar?.visibility = View.GONE"),
+    check(officeSrc.contains("bottomBar?.visibility = View.GONE"),
         "office search hides bottom pill")
-    check(editor150.contains("screen.preview.pill.visibility = View.GONE"),
+    check(editorSrc.contains("screen.preview.pill.visibility = View.GONE"),
         "MD/HTML preview search hides preview pill")
-    check(!main150.contains("fun findNavPill"), "stacked find nav pill removed")
+    check(!mainSrc.contains("fun findNavPill"), "stacked find nav pill removed")
 
-    check(main150.contains("fun dialogButton"), "dialog two-button row component")
-    check(main150.contains("buttonRow.addView("), "dialog buttons in a row, equal weight")
-    check(!main150.contains("surfacePill(secondaryLabel)"),
+    check(mainSrc.contains("fun dialogButton"), "dialog two-button row component")
+    check(mainSrc.contains("buttonRow.addView("), "dialog buttons in a row, equal weight")
+    check(!mainSrc.contains("surfacePill(secondaryLabel)"),
         "no stacked centered pill+text dialog")
-    check(home150.contains("clearRecentsBody"), "clear recents has description")
+    check(homeSrc.contains("clearRecentsBody"), "clear recents has description")
 
     check(Strings.parityOk(), "HE/EN string key parity")
-    check(editor150.contains("TEXT_ALIGNMENT_GRAVITY"),
+    check(editorSrc.contains("TEXT_ALIGNMENT_GRAVITY"),
         "editor per-paragraph alignment")
-    val preview151 = source("Preview")
-    check(preview151.contains("\\u2066"), "code/link LTR isolate in MD preview")
-    val html151 = source("HtmlSafe")
-    check(html151.contains("unicode-bidi:plaintext"),
+    check(previewSrc.contains("\\u2066"), "code/link LTR isolate in MD preview")
+    check(htmlSrc.contains("unicode-bidi:plaintext"),
         "HTML per-block first-strong direction")
-    check(office150.contains("IME_ACTION_SEARCH"), "office search Enter = next")
+    check(officeSrc.contains("IME_ACTION_SEARCH"), "office search Enter = next")
 
     // ---- left/right anchoring + self-audit sweep ----
     // RTL three-dots at left (anchorLeft=20,w=48) -> menu left edge 20
@@ -656,26 +656,25 @@ fun main() {
     eq(MenuAnchor.width(240, 200, 280, 412, 16), 240, "menu width content")
     eq(MenuAnchor.width(400, 200, 280, 412, 16), 280, "menu width cap 280")
     eq(MenuAnchor.width(400, 200, 280, 320, 16), 280, "menu width narrow cap")
-    check(main150.contains("overlay.layoutDirection = View.LAYOUT_DIRECTION_LTR"),
+    check(mainSrc.contains("overlay.layoutDirection = View.LAYOUT_DIRECTION_LTR"),
         "menu/dialog overlay physical, RTL cannot mirror margins")
-    check(main150.contains("Gravity.TOP or Gravity.LEFT"),
+    check(mainSrc.contains("Gravity.TOP or Gravity.LEFT"),
         "menu gravity physical LEFT, never START")
-    check(main150.contains("MenuAnchor.x("), "menu anchored via MenuAnchor")
-    check(main150.contains("header = true") || editor150.contains("header = true"),
+    check(mainSrc.contains("MenuAnchor.x("), "menu anchored via MenuAnchor")
+    check(mainSrc.contains("header = true") || editorSrc.contains("header = true"),
         "menu header row flag")
-    check(editor150.contains("topMargin = act.topInset()"),
+    check(editorSrc.contains("topMargin = act.topInset()"),
         "segmented below title, no filename overlap")
 
-    check(editor150.contains("PlaceholderGuard.sanitizeInitial"),
+    check(editorSrc.contains("PlaceholderGuard.sanitizeInitial"),
         "new file empty: loading placeholder never content")
-    check(editor150.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
+    check(editorSrc.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
         "editor no autofill insertion")
-    check(main150.contains("fun MainActivity.circleBg()"), "one circle token helper")
-    val surface152 = source("Surface")
-    check(surface152.contains("setColor(pal.surface)") &&
-        surface152.contains("pal.searchStroke"),
+    check(mainSrc.contains("fun MainActivity.circleBg()"), "one circle token helper")
+    check(surfaceSrc.contains("setColor(pal.surface)") &&
+        surfaceSrc.contains("pal.searchStroke"),
         "pill flat sampled token fill+stroke, no gradient variant")
-    check(!main150.contains("liquidTouch"), "no surface gradient on buttons")
+    check(!mainSrc.contains("liquidTouch"), "no surface gradient on buttons")
     // ---- placeholder leak, real sequence simulation ----
     // New file flow: bytes empty -> sanitize -> editor empty, dirty
     // false, undo empty. Then external one-shot insertion of the
@@ -703,44 +702,39 @@ fun main() {
         "normal insert not stripped")
     check(!PlaceholderGuard.isPlaceholder("Loading file… and more"),
         "placeholder only as sole content")
-    val editor153 = moduleSource("Editor")
-    check(!editor153.contains("loadingFile"),
+    check(!editorSrc.contains("loadingFile"),
         "no loading string anywhere in editor")
-    check(editor153.contains("PlaceholderGuard.shouldStrip"),
+    check(editorSrc.contains("PlaceholderGuard.shouldStrip"),
         "watcher strips placeholder insert")
-    check(editor153.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
+    check(editorSrc.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
         "autofill excluded")
-    check(editor153.contains("isSaveEnabled = false") &&
-        editor153.contains("freezesText = false"),
+    check(editorSrc.contains("isSaveEnabled = false") &&
+        editorSrc.contains("freezesText = false"),
         "view-state restore cannot insert text")
-    check(editor153.contains("state.dirty = tracker.isDirty"),
+    check(editorSrc.contains("state.dirty = tracker.isDirty"),
         "dirty only vs baseline fingerprint")
-    check(!editor153.contains("text = \"0%\""),
+    check(!editorSrc.contains("text = \"0%\""),
         "no canned 0% chip anywhere in editor")
-    val main153 = moduleSource("MainActivity")
-    check(main153.contains("captureKeyboardTarget") &&
-        main153.contains("restoreKeyboard(keyboardTarget)"),
+    check(mainSrc.contains("captureKeyboardTarget") &&
+        mainSrc.contains("restoreKeyboard(keyboardTarget)"),
         "dialog/menu keyboard capture+restore")
-    check(main153.contains("val keyboardTarget = act.captureKeyboardTarget()") &&
-        main153.split("= OverlayHost(this, pal.scrim").size == 3,
+    check(mainSrc.contains("val keyboardTarget = act.captureKeyboardTarget()") &&
+        mainSrc.split("= OverlayHost(this, pal.scrim").size == 3,
         "both dialog and menu hide keyboard on open")
-    check(main153.contains("restore = false"),
+    check(mainSrc.contains("restore = false"),
         "action choice does not restore keyboard")
 
-    val home153 = moduleSource("Home")
-    check(!home153.contains("\"folder\""), "open file icon document not folder")
+    check(!homeSrc.contains("\"folder\""), "open file icon document not folder")
 
-    check(main153.contains("clipToPadding = true"),
+    check(mainSrc.contains("clipToPadding = true"),
         "scroll viewport clips between bars, text never behind buttons")
-    check(main153.contains("Title lives BETWEEN"),
+    check(mainSrc.contains("Title lives BETWEEN"),
         "title padded between top circles")
-    val preview153 = source("Preview")
-    check(!preview153.contains("topInset() + act.dp(Tokens.Size.findOffset)"),
+    check(!previewSrc.contains("topInset() + act.dp(Tokens.Size.findOffset)"),
         "MD preview no double top offset")
 
-    val surface153 = source("Surface")
-    check(surface153.contains("Path.FillType.EVEN_ODD") &&
-        surface153.contains("name == \"settings\""),
+    check(surfaceSrc.contains("Path.FillType.EVEN_ODD") &&
+        surfaceSrc.contains("name == \"settings\""),
         "gear even-odd center hole, winding elsewhere")
 
     // ---- reliability pass ----
@@ -922,78 +916,72 @@ fun main() {
         "md inline link text")
 
     // ---- grep guards (wiring) ----
-    val main160 = moduleSource("MainActivity")
-    val editor160 = moduleSource("Editor")
-    val pdf160 = moduleSource("PdfView")
-    val officeView160 = moduleSource("OfficeView")
-    val surface160 = source("Surface")
-    val manifest160 = java.io.File("AndroidManifest.xml").readText()
-    check(main160.contains("onSaveInstanceState") &&
-        main160.contains("restoreState(restored)"), "instance state restore, no intent replay")
-    check(main160.contains("leaveGuard") && main160.contains("guard { handleIntent"),
+    check(mainSrc.contains("onSaveInstanceState") &&
+        mainSrc.contains("restoreState(restored)"), "instance state restore, no intent replay")
+    check(mainSrc.contains("leaveGuard") && mainSrc.contains("guard { handleIntent"),
         "onNewIntent dirty guard")
-    check(main160.contains("io.shutdownNow()") &&
-        main160.contains("removeCallbacksAndMessages"), "onDestroy teardown")
-    check(main160.contains("onConfigurationChanged") &&
-        main160.contains("docState"), "config change rebuild preserves doc")
-    check(main160.contains("activeOverlayDismiss = null") &&
-        main160.contains("screenGeneration++"), "overlay orphan cleared on setScreen")
-    check(main160.contains("if (activeOverlayDismiss != null) return"),
+    check(mainSrc.contains("io.shutdownNow()") &&
+        mainSrc.contains("removeCallbacksAndMessages"), "onDestroy teardown")
+    check(mainSrc.contains("onConfigurationChanged") &&
+        mainSrc.contains("docState"), "config change rebuild preserves doc")
+    check(mainSrc.contains("activeOverlayDismiss = null") &&
+        mainSrc.contains("screenGeneration++"), "overlay orphan cleared on setScreen")
+    check(mainSrc.contains("if (activeOverlayDismiss != null) return"),
         "overlay double-tap guard")
-    check(main160.contains("menuGeneration == screenGeneration") &&
-        main160.contains("dialogGeneration == screenGeneration"),
+    check(mainSrc.contains("menuGeneration == screenGeneration") &&
+        mainSrc.contains("dialogGeneration == screenGeneration"),
         "menu/dialog action screen guard")
-    check(main160.contains("openFallbacks = uris.drop(1)"),
+    check(mainSrc.contains("openFallbacks = uris.drop(1)"),
         "SEND_MULTIPLE fallback queue")
-    check(main160.contains("clipUris(intent)"), "ClipData URIs handled")
-    check(main160.contains("nothingToOpen"), "empty SEND feedback")
-    check(main160.contains("releasePersistableUriPermission"),
+    check(mainSrc.contains("clipUris(intent)"), "ClipData URIs handled")
+    check(mainSrc.contains("nothingToOpen"), "empty SEND feedback")
+    check(mainSrc.contains("releasePersistableUriPermission"),
         "grants released beyond recents")
-    check(main160.contains("ClipData.newUri"), "share ClipData grant")
-    check(!main160.contains("fun readAll("), "dead readAll removed")
-    check(editor160.contains("tracker.markSaved(snapshot)"),
+    check(mainSrc.contains("ClipData.newUri"), "share ClipData grant")
+    check(!mainSrc.contains("fun readAll("), "dead readAll removed")
+    check(editorSrc.contains("tracker.markSaved(snapshot)"),
         "baseline = saved snapshot only")
-    check(editor160.contains("SaveGate") && editor160.contains("stillSaving"),
+    check(editorSrc.contains("SaveGate") && editorSrc.contains("stillSaving"),
         "concurrent save gate + queue")
-    check(editor160.contains("WriteVerify.verifyWithRetries") &&
-        editor160.contains("stream.write(data, off, n)"),
+    check(editorSrc.contains("WriteVerify.verifyWithRetries") &&
+        editorSrc.contains("stream.write(data, off, n)"),
         "chunked write + verify")
-    check(editor160.contains("StrictEncode.encode"), "strict encode off UI")
-    check(editor160.contains("ExternalChange.changed"), "external modification check")
-    check(editor160.contains("pending?.cancelled = true") &&
-        editor160.indexOf("showDialog(Strings[\"discardTitle\"]") <
-            editor160.lastIndexOf("pending?.cancelled = true"),
+    check(editorSrc.contains("StrictEncode.encode"), "strict encode off UI")
+    check(editorSrc.contains("ExternalChange.changed"), "external modification check")
+    check(editorSrc.contains("pending?.cancelled = true") &&
+        editorSrc.indexOf("showDialog(Strings[\"discardTitle\"]") <
+            editorSrc.lastIndexOf("pending?.cancelled = true"),
         "confirmLeave cancels stream only on confirm")
-    check(editor160.contains("fun doSaveAs()") &&
-        editor160.contains("streamBlocked()"), "SaveAs/Share blocked while streaming")
-    check(editor160.contains("pending.onError"), "mid-stream error keeps editor")
-    check(editor160.contains("appendBuffer") && editor160.contains("streamingAppend"),
+    check(editorSrc.contains("fun doSaveAs()") &&
+        editorSrc.contains("streamBlocked()"), "SaveAs/Share blocked while streaming")
+    check(editorSrc.contains("pending.onError"), "mid-stream error keeps editor")
+    check(editorSrc.contains("appendBuffer") && editorSrc.contains("streamingAppend"),
         "streaming append coalesce + light path")
-    check(editor160.contains("versionAtStart == docVersion"), "find stale version guard")
-    check(editor160.contains("prepareSafeHtml") &&
-        editor160.contains("destroySafeWebView(webPreview)"),
+    check(editorSrc.contains("versionAtStart == docVersion"), "find stale version guard")
+    check(editorSrc.contains("prepareSafeHtml") &&
+        editorSrc.contains("destroySafeWebView(webPreview)"),
         "preview sanitize off UI + WebView destroy")
-    check(editor160.contains("cachedMdBlocks"), "preview parse cached for zoom")
-    check(editor160.contains("TINT_JSON_KEY"), "tint precompiled regex")
-    check(editor160.contains("getLineForVertical"), "gutter visible-only")
-    check(!editor160.contains("baselineText"), "no full-text baseline compare")
-    check(!pdf160.contains("synchronized("),
+    check(editorSrc.contains("cachedMdBlocks"), "preview parse cached for zoom")
+    check(editorSrc.contains("TINT_JSON_KEY"), "tint precompiled regex")
+    check(editorSrc.contains("getLineForVertical"), "gutter visible-only")
+    check(!editorSrc.contains("baselineText"), "no full-text baseline compare")
+    check(!pdfSrc.contains("synchronized("),
         "pdf bitmaps owned by the UI thread, no locks")
-    check(pdf160.contains("input.isAttachedToWindow"),
+    check(pdfSrc.contains("input.isAttachedToWindow"),
         "go-to-page keyboard guard")
-    check(officeView160.contains("searchDebounce"), "office search debounce")
-    check(officeView160.contains("renderGeneration++"),
+    check(officeSrc.contains("searchDebounce"), "office search debounce")
+    check(officeSrc.contains("renderGeneration++"),
         "office batch cancel on leave")
-    check(!surface160.contains("SurfaceDrawable") && !surface160.contains("liquidTouch") &&
-        !surface160.contains("blurView"), "dead surface/blur code removed")
-    check(surface160.contains("ConcurrentHashMap"), "icons cache concurrent")
-    check(manifest160.contains("android.intent.action.EDIT"), "EDIT intent filter")
-    check(manifest160.contains("application/octet-stream"), "VIEW octet-stream")
-    check(manifest160.contains(".DOCX") && manifest160.contains(".HTML") &&
-        manifest160.contains(".RTF") && manifest160.contains(".CSV"),
+    check(!surfaceSrc.contains("SurfaceDrawable") && !surfaceSrc.contains("liquidTouch") &&
+        !surfaceSrc.contains("blurView"), "dead surface/blur code removed")
+    check(surfaceSrc.contains("ConcurrentHashMap"), "icons cache concurrent")
+    check(manifest.contains("android.intent.action.EDIT"), "EDIT intent filter")
+    check(manifest.contains("application/octet-stream"), "VIEW octet-stream")
+    check(manifest.contains(".DOCX") && manifest.contains(".HTML") &&
+        manifest.contains(".RTF") && manifest.contains(".CSV"),
         "uppercase extension variants")
-    check(manifest160.contains("versionCode=\"1\"") &&
-        manifest160.contains("versionName=\"0.0.1\""), "v0.0.1 code1")
+    check(manifest.contains("versionCode=\"1\"") &&
+        manifest.contains("versionName=\"0.0.1\""), "v0.0.1 code1")
     check(Strings.parityOk(), "HE/EN parity after new strings")
     check(Strings["version"].contains("0.0.1"), "version string 0.0.1")
 
@@ -1006,12 +994,11 @@ fun main() {
     eq(Strings["app"], "AnyRead", "app name HE AnyRead (Latin brand)")
     eq(Strings["version"], "גרסה 0.0.1", "version HE 0.0.1")
     Strings.hebrew = wasHebrew
-    val manifest170 = java.io.File("AndroidManifest.xml").readText()
-    check(manifest170.contains("package=\"com.sudopydev.anyread\""),
+    check(manifest.contains("package=\"com.sudopydev.anyread\""),
         "package unchanged com.sudopydev.anyread")
-    check(manifest170.contains("android:label=\"@string/app_name\""),
+    check(manifest.contains("android:label=\"@string/app_name\""),
         "launcher/chooser label from app_name")
-    check(!manifest170.contains("<uses-permission"), "zero permissions manifest")
+    check(!manifest.contains("<uses-permission"), "zero permissions manifest")
     check(java.io.File("res/values/strings.xml").readText()
         .contains(">AnyRead<"), "app_name AnyRead")
     check(java.io.File("res/values-iw/strings.xml").readText()
@@ -1034,17 +1021,17 @@ fun main() {
     check(moduleSource("Home")
         .contains("Strings[\"app\"]"), "home/settings title from app string")
     // Icon: adaptive fg/bg/monochrome + legacy mipmaps all densities
-    val fg170 = java.io.File("res/drawable/ic_launcher_foreground.xml").readText()
-    val bg170 = java.io.File("res/drawable/ic_launcher_background.xml").readText()
-    check(bg170.contains("#1E1E1E") && bg170.contains("#2C2C2E"),
+    val iconForeground = java.io.File("res/drawable/ic_launcher_foreground.xml").readText()
+    val iconBackground = java.io.File("res/drawable/ic_launcher_background.xml").readText()
+    check(iconBackground.contains("#1E1E1E") && iconBackground.contains("#2C2C2E"),
         "icon bg sampled #1E1E1E/#2C2C2E")
-    check(fg170.contains("#FFFFFF") && fg170.contains("#98989C") &&
-        fg170.contains("#4B4B4D"), "icon fg white/grey accents")
+    check(iconForeground.contains("#FFFFFF") && iconForeground.contains("#98989C") &&
+        iconForeground.contains("#4B4B4D"), "icon fg white/grey accents")
     check(java.io.File("res/mipmap-anydpi-v33/ic_launcher.xml").readText()
         .contains("<monochrome"), "adaptive monochrome v33")
     check(java.io.File("res/mipmap-anydpi-v26/ic_launcher.xml").readText()
         .contains("ic_launcher_foreground"), "adaptive foreground v26")
-    // Legacy PNG mipmaps + QA proof sheets are local-only assets (not in the
+    // Legacy PNG mipmaps are local-only assets (not in the
     // repo; minSdk 26 uses the adaptive icon above). Verify them when present
     // so a fresh clone still passes.
     for (d in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
@@ -1054,8 +1041,6 @@ fun main() {
         if (legacyRound.exists()) check(legacyRound.length() > 0,
             "legacy round mipmap $d")
     }
-    val iconProof = java.io.File("qa/icon170-proof.png")
-    if (iconProof.exists()) check(iconProof.length() > 0, "icon proof sheet")
 
     // Percent chip recognition: EN + HE/locale digit variants
     for (chip in listOf("0%", "50%", "100%", "7%", "0 %", "%50",
@@ -1086,21 +1071,19 @@ fun main() {
     eq(PlaceholderGuard.sanitizeInitial(false, "notes.txt", "50%"), "50%",
         "opened file sole 50% kept verbatim")
     // Wiring: chip absent without stream, labels hardened, restore clean
-    val editor170 = moduleSource("Editor")
-    val main170 = moduleSource("MainActivity")
-    check(editor170.contains("if (pending != null) container.addView(loadingNote"),
+    check(editorSrc.contains("if (pending != null) container.addView(loadingNote"),
         "percent chip not in hierarchy for new file")
-    check(editor170.contains("pending.percent()") &&
-        !editor170.contains("text = \"0%\""),
+    check(editorSrc.contains("pending.percent()") &&
+        !editorSrc.contains("text = \"0%\""),
         "chip starts at real stream percent, never canned 0%")
-    check(main170.contains("isSaveEnabled = false; freezesText = false") &&
-        main170.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
+    check(mainSrc.contains("isSaveEnabled = false; freezesText = false") &&
+        mainSrc.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
         "all tv() labels autofill/save hardened")
-    check(editor170.contains("leakedNow") &&
-        editor170.contains("putBoolean(\"brandNew\", isBrandNew)"),
+    check(editorSrc.contains("leakedNow") &&
+        editorSrc.contains("putBoolean(\"brandNew\", isBrandNew)"),
         "snapshot never poisons restore with leaked chrome")
-    check(main170.contains("leakedRestore") &&
-        main170.contains("restoredBrandNew = brandNew"),
+    check(mainSrc.contains("leakedRestore") &&
+        mainSrc.contains("restoredBrandNew = brandNew"),
         "restore of leaked chip opens empty/clean")
 
     // ---- encoding (Settings only) ----
@@ -1155,21 +1138,20 @@ fun main() {
     } catch (e: StrictEncode.UnmappableException) { unmappable1255 = true }
     check(unmappable1255, "emoji into windows-1255 strict error")
     // Wiring: Settings subpage only, never three-dots
-    val home170 = moduleSource("Home")
-    check(home170.contains("fun MainActivity.showEncoding()"),
+    check(homeSrc.contains("fun MainActivity.showEncoding()"),
         "encoding settings subpage")
-    check(home170.contains("navRow(Strings[\"encoding\"]"),
+    check(homeSrc.contains("navRow(Strings[\"encoding\"]"),
         "encoding row in settings")
-    check(home170.contains("EncodingChoice.charsetName(encodingMode)"),
+    check(homeSrc.contains("EncodingChoice.charsetName(encodingMode)"),
         "new file uses settings encoding")
-    check(!editor170.contains("Strings[\"encoding\"]"),
+    check(!editorSrc.contains("Strings[\"encoding\"]"),
         "no encoding selector in editor three-dots")
-    check(editor170.contains("pendingConversionChoice") &&
-        editor170.contains("conversionChoice != null) tracker.forceDirty"),
+    check(editorSrc.contains("pendingConversionChoice") &&
+        editorSrc.contains("conversionChoice != null) tracker.forceDirty"),
         "current-doc conversion marks dirty")
-    check(main170.contains("pendingConversionUri = doc"),
+    check(mainSrc.contains("pendingConversionUri = doc"),
         "settings change queues current-doc conversion")
-    check(main170.contains("prefs.getString(\"encoding\""),
+    check(mainSrc.contains("prefs.getString(\"encoding\""),
         "encoding choice persisted")
     check(Strings.parityOk(), "HE/EN parity after encoding strings")
 
@@ -1238,21 +1220,20 @@ fun main() {
     }
     eq(sizeFallbackOk, WriteVerify.Result.OK, "size fallback OK without read-back")
     // Wiring: editor verifies by read-back with retries
-    val editor171 = moduleSource("Editor")
-    check(editor171.contains("verifyWithRetries") &&
-        editor171.contains("compareStream") &&
-        editor171.contains("openInputStream(target)"),
+    check(editorSrc.contains("verifyWithRetries") &&
+        editorSrc.contains("compareStream") &&
+        editorSrc.contains("openInputStream(target)"),
         "editor save verifies content read-back with retries")
-    check(!editor171.contains("Size mismatch after save"),
+    check(!editorSrc.contains("Size mismatch after save"),
         "old size-only failure path gone")
 
     // --- crash report: minimal, no personal data ---
     val secretError = IllegalStateException(
         "failed content://com.example/secret-file.pdf for user@example.com")
-    val info = CrashReport.fromThrowable("1.8.0", "Android 15 (API 35)",
+    val info = CrashReport.fromThrowable("0.0.1", "Android 15 (API 35)",
         "Google Pixel 9", "pdf", "open pdf", secretError)
     val report = CrashReport.format(info)
-    check(report.contains("App version: 1.8.0"), "report app version")
+    check(report.contains("App version: 0.0.1"), "report app version")
     check(report.contains("Android: Android 15 (API 35)"), "report android")
     check(report.contains("Device: Google Pixel 9"), "report device model")
     check(report.contains("Screen: pdf"), "report screen")
@@ -1289,7 +1270,7 @@ fun main() {
         "issue url encoded, no personal data")
     // parse round-trip for Settings actions
     val parsed = CrashReport.parse(report)
-    eq(parsed.appVersion, "1.8.0", "parse app version")
+    eq(parsed.appVersion, "0.0.1", "parse app version")
     eq(parsed.device, "Google Pixel 9", "parse device")
     eq(parsed.exceptionClass, "java.lang.IllegalStateException",
         "parse exception")
@@ -1302,14 +1283,12 @@ fun main() {
             "pdf bitmap under cache " + gw + "x" + gh)
     }
     // wiring greps
-    val main180 = moduleSource("MainActivity")
-    check(main180.contains("setDefaultUncaughtExceptionHandler") &&
-        main180.contains("crashPending") &&
-        main180.contains("showCrashReport"),
+    check(mainSrc.contains("setDefaultUncaughtExceptionHandler") &&
+        mainSrc.contains("crashPending") &&
+        mainSrc.contains("showCrashReport"),
         "global crash guard wired, no auto-reopen")
-    val pdf180 = moduleSource("PdfView")
-    check(pdf180.contains("val count: Int = pdf.count") &&
-        pdf180.contains("drawNote"),
+    check(pdfSrc.contains("val count: Int = pdf.count") &&
+        pdfSrc.contains("drawNote"),
         "pdf page count once at open + failed page says so")
 
     // ---- PDF viewer logic (screenshot: wide strip, 5/1) ----
@@ -1377,22 +1356,20 @@ fun main() {
     check(!PdfRenderPlan.needsTile(1080, 1080f) && PdfRenderPlan.needsTile(1080, 2160f),
         "tile only when zoomed")
     // Wiring greps
-    val pdf190 = moduleSource("PdfView")
-    check(!pdf190.contains("var invert = pal.dark"),
+    check(!pdfSrc.contains("var invert = pal.dark"),
         "pdf invert not dark default")
-    check(pdf190.contains("PdfLogic.indicator") &&
-        pdf190.contains("LAYOUT_DIRECTION_LTR"),
+    check(pdfSrc.contains("PdfLogic.indicator") &&
+        pdfSrc.contains("LAYOUT_DIRECTION_LTR"),
         "pdf indicator isolated LTR")
-    check(pdf190.contains("onSizeChanged") &&
-        pdf190.contains("scrollFor(at.anchor"),
+    check(pdfSrc.contains("onSizeChanged") &&
+        pdfSrc.contains("scrollFor(at.anchor"),
         "pdf holds its place on size change")
-    check(pdf190.contains("RENDER_MODE_FOR_DISPLAY") &&
-        pdf190.contains("tileRegion"),
+    check(pdfSrc.contains("RENDER_MODE_FOR_DISPLAY") &&
+        pdfSrc.contains("tileRegion"),
         "pdf sharp tile render")
-    check(pdf190.contains("loadingPill") && pdf190.contains("widePageHint"),
+    check(pdfSrc.contains("loadingPill") && pdfSrc.contains("widePageHint"),
         "pdf loading + wide hint")
-    val main190 = moduleSource("MainActivity")
-    check(main190.contains("Alpha safeguard"),
+    check(mainSrc.contains("Alpha safeguard"),
         "top bar alpha safeguard wired")
 
 
@@ -1406,7 +1383,7 @@ fun main() {
         log.split("\n\n---\n\n").count { it.isNotBlank() },
         "crash count bounded log")
     check(Strings.parityOk(), "HE/EN parity crash strings")
-    val wasHe191 = Strings.hebrew
+    val hebrewBeforeCrash = Strings.hebrew
     Strings.hebrew = false
     eq(Strings["noCrashes"], "No crashes recorded", "status EN exact")
     eq(Strings["crashGuardOn"], "Crash guard is on", "guard on EN")
@@ -1418,276 +1395,265 @@ fun main() {
         Strings["crashContains"].isNotBlank(), "crash strings HE present")
     check(Strings["crashCountMany"].format(3).contains("3"),
         "count status HE")
-    Strings.hebrew = wasHe191
-    val home191 = moduleSource("Home")
-    check(home191.contains("fun crashRow()") &&
-        home191.contains("\"shield\"") &&
-        home191.contains("reportCount(crashLog())"),
+    Strings.hebrew = hebrewBeforeCrash
+    check(homeSrc.contains("fun crashRow()") &&
+        homeSrc.contains("\"shield\"") &&
+        homeSrc.contains("reportCount(crashLog())"),
         "settings crash row shield+status always")
-    check(home191.indexOf("crashRow()") <
-        home191.indexOf("sectionLabel(Strings[\"editor\"])"),
+    check(homeSrc.indexOf("crashRow()") <
+        homeSrc.indexOf("sectionLabel(Strings[\"editor\"])"),
         "crash row near top, above editor section")
-    check(home191.contains("backToSettings = true"),
+    check(homeSrc.contains("backToSettings = true"),
         "crash page back returns to settings")
-    val main191 = moduleSource("MainActivity")
-    check(main191.contains("crashGuardOn") &&
-        main191.contains("crashEmptyBody") &&
-        main191.contains("crashContains") &&
-        main191.contains("crashNever"),
+    check(mainSrc.contains("crashGuardOn") &&
+        mainSrc.contains("crashEmptyBody") &&
+        mainSrc.contains("crashContains") &&
+        mainSrc.contains("crashNever"),
         "crash empty state explains guard+contents")
-    check(main191.contains("githubIssue") &&
-        main191.contains("copyReport(report)") &&
-        main191.contains("shareReport(report)") &&
-        main191.contains("clearReports"),
+    check(mainSrc.contains("githubIssue") &&
+        mainSrc.contains("copyReport(report)") &&
+        mainSrc.contains("shareReport(report)") &&
+        mainSrc.contains("clearReports"),
         "real crash actions wired (no example report)")
-    val surface191 = source("Surface")
-    check(surface191.contains("\"shield\" to \"M12 1L3 5v6"),
+    check(surfaceSrc.contains("\"shield\" to \"M12 1L3 5v6"),
         "shield icon material path")
 
 
     // ---- unclean shutdown + PDF native serialization ----
-    val crumb110 = CrashReport.Breadcrumb("1.10.0", "pdf", "pdf render",
+    val crumb = CrashReport.Breadcrumb("0.0.1", "pdf", "pdf render",
         "page 1 of 5 pt 1190x842 bmp 1600x1132")
-    val crumbText = CrashReport.formatBreadcrumb(crumb110)
-    eq(CrashReport.parseBreadcrumb(crumbText), crumb110,
+    val crumbText = CrashReport.formatBreadcrumb(crumb)
+    eq(CrashReport.parseBreadcrumb(crumbText), crumb,
         "breadcrumb round-trip")
     eq(CrashReport.parseBreadcrumb(""), null, "breadcrumb empty null")
     eq(CrashReport.parseBreadcrumb("garbage"), null,
         "breadcrumb garbage null")
-    check(CrashReport.shouldReportUnclean(crumb110, false, "1.10.0"),
+    check(CrashReport.shouldReportUnclean(crumb, false, "0.0.1"),
         "unclean dirty marker reports")
-    check(!CrashReport.shouldReportUnclean(crumb110, true, "1.10.0"),
+    check(!CrashReport.shouldReportUnclean(crumb, true, "0.0.1"),
         "unclean suppressed when java report pending")
-    check(!CrashReport.shouldReportUnclean(crumb110, false, "1.11.0"),
+    check(!CrashReport.shouldReportUnclean(crumb, false, "0.0.2"),
         "unclean suppressed after upgrade")
     check(!CrashReport.shouldReportUnclean(
-        crumb110.copy(screen = "crash"), false, "1.10.0"),
+        crumb.copy(screen = "crash"), false, "0.0.1"),
         "unclean no loop on crash screen")
-    check(!CrashReport.shouldReportUnclean(null, false, "1.10.0"),
+    check(!CrashReport.shouldReportUnclean(null, false, "0.0.1"),
         "unclean clean exit no report")
-    val hostileCrumb = CrashReport.Breadcrumb("1.10.0", "pdf",
+    val hostileCrumb = CrashReport.Breadcrumb("0.0.1", "pdf",
         "pdf render", "page 1 of 5 content://x/secret.pdf")
-    val unclean110 = CrashReport.uncleanReport("1.10.0",
+    val uncleanReport = CrashReport.uncleanReport("0.0.1",
         "Android 15 (API 35)", "Google Pixel 9", hostileCrumb)
-    check(unclean110.contains("Closed unexpectedly"),
+    check(uncleanReport.contains("Closed unexpectedly"),
         "unclean report title")
-    check(unclean110.contains("Device: Google Pixel 9") &&
-        unclean110.contains("Screen: pdf") &&
-        unclean110.contains("Action: pdf render"),
+    check(uncleanReport.contains("Device: Google Pixel 9") &&
+        uncleanReport.contains("Screen: pdf") &&
+        uncleanReport.contains("Action: pdf render"),
         "unclean report model/screen/action")
-    check(!unclean110.contains("content://") &&
-        !unclean110.contains("secret"),
+    check(!uncleanReport.contains("content://") &&
+        !uncleanReport.contains("secret"),
         "unclean breadcrumb sanitized, no URI/name")
-    check(CrashReport.issueUrl(CrashReport.parse(unclean110))
+    check(CrashReport.issueUrl(CrashReport.parse(uncleanReport))
         .contains("template=crash_report.yml"), "unclean issue url")
     check(PdfRenderPolicy.MAX_PIXELS <= 3_000_000L &&
         PdfLogic.TILE_MAX_PIXELS <= 3_000_000L &&
         LoadPolicy.PDF_CACHE_BYTES <= 24 * 1024 * 1024,
         "pdf memory caps tightened")
-    val main110 = moduleSource("MainActivity")
-    check(main110.contains("newSingleThreadExecutor") &&
-        main110.contains("running.marker") &&
-        main110.contains("fd.sync()"),
+    check(mainSrc.contains("newSingleThreadExecutor") &&
+        mainSrc.contains("running.marker") &&
+        mainSrc.contains("fd.sync()"),
         "pdf single thread + sync marker")
-    check(main110.contains("override fun onStop()") &&
-        main110.contains("clearRunningMarker()") &&
-        main110.contains("shouldReportUnclean"),
+    check(mainSrc.contains("override fun onStop()") &&
+        mainSrc.contains("clearRunningMarker()") &&
+        mainSrc.contains("shouldReportUnclean"),
         "marker cleared clean background, checked launch")
-    check(main110.contains("closedTitle") &&
-        main110.contains("recordUnclean"),
+    check(mainSrc.contains("closedTitle") &&
+        mainSrc.contains("recordUnclean"),
         "closed unexpectedly screen wired")
-    val pdf110 = moduleSource("PdfView")
-    check(!pdf110.contains("io.execute"),
+    check(!pdfSrc.contains("io.execute"),
         "pdf no shared-pool renderer access")
-    val queue110 = source("PdfRenderQueue")
-    check(queue110.contains("if (closed || running) return") &&
-        queue110.split("worker.execute").size - 1 == 2,
+    check(queueSrc.contains("if (closed || running) return") &&
+        queueSrc.split("worker.execute").size - 1 == 2,
         "pdf one native call at a time")
-    check(queue110.contains("fits(it)"), "pdf look-ahead only within the memory cap")
-    check(queue110.contains("crumb(action, detail)\n                val result") &&
-        pdf110.contains("breadcrumb(\"pdf\", \"open pdf\""),
+    check(queueSrc.contains("fits(it)"), "pdf look-ahead only within the memory cap")
+    check(queueSrc.contains("crumb(action, detail)\n                val result") &&
+        pdfSrc.contains("breadcrumb(\"pdf\", \"open pdf\""),
         "breadcrumbs before native pdf ops")
     check(Strings.parityOk(), "HE/EN parity closed strings")
 
     // ---- 4 source-review bugs (b19656c) ----
     // 1) Queued save must start after finish; failure drops queue
     //    and releases gate; hung save times out, stale token dead.
-    val gate1101 = SaveGate()
-    eq(gate1101.request(0), SaveGate.Decision.START, "1101 save1 starts")
-    val token1101 = gate1101.token()
-    eq(gate1101.request(10), SaveGate.Decision.QUEUED, "1101 save2 queues")
-    check(gate1101.finish(), "1101 finish reports queued")
-    eq(gate1101.request(20), SaveGate.Decision.START,
-        "1101 queued save actually starts (was: re-queued forever)")
-    check(!gate1101.isCurrent(token1101), "1101 old token not current")
+    val saveGate = SaveGate()
+    eq(saveGate.request(0), SaveGate.Decision.START, "save1 starts")
+    val saveToken = saveGate.token()
+    eq(saveGate.request(10), SaveGate.Decision.QUEUED, "save2 queues")
+    check(saveGate.finish(), "finish reports queued")
+    eq(saveGate.request(20), SaveGate.Decision.START,
+        "queued save actually starts (was: re-queued forever)")
+    check(!saveGate.isCurrent(saveToken), "old token not current")
     // failure path: queue dropped by caller, gate released by finish
-    eq(gate1101.request(30), SaveGate.Decision.QUEUED, "1101 save3 queues")
-    check(gate1101.finish(), "1101 failed save finish reports queued")
-    eq(gate1101.request(40), SaveGate.Decision.START,
-        "1101 retry after failure proceeds")
-    check(!gate1101.finish(), "1101 gate frees after retry")
+    eq(saveGate.request(30), SaveGate.Decision.QUEUED, "save3 queues")
+    check(saveGate.finish(), "failed save finish reports queued")
+    eq(saveGate.request(40), SaveGate.Decision.START,
+        "retry after failure proceeds")
+    check(!saveGate.finish(), "gate frees after retry")
     // timeout: hung write abandoned, later save proceeds
-    eq(gate1101.request(0), SaveGate.Decision.START, "1101 hung save starts")
-    val hungToken = gate1101.token()
-    eq(gate1101.request(1000), SaveGate.Decision.QUEUED,
-        "1101 save queues behind hung write")
-    check(gate1101.abandonStale(SaveGate.TIMEOUT_MS + 1),
-        "1101 hung save abandoned at timeout")
-    check(!gate1101.busy && !gate1101.hasQueued,
-        "1101 timeout clears gate+queue")
-    check(!gate1101.isCurrent(hungToken),
-        "1101 stale completion ignored")
-    eq(gate1101.request(SaveGate.TIMEOUT_MS + 2),
-        SaveGate.Decision.START, "1101 later save after timeout starts")
-    gate1101.finish()
+    eq(saveGate.request(0), SaveGate.Decision.START, "hung save starts")
+    val hungToken = saveGate.token()
+    eq(saveGate.request(1000), SaveGate.Decision.QUEUED,
+        "save queues behind hung write")
+    check(saveGate.abandonStale(SaveGate.TIMEOUT_MS + 1),
+        "hung save abandoned at timeout")
+    check(!saveGate.busy && !saveGate.hasQueued,
+        "timeout clears gate+queue")
+    check(!saveGate.isCurrent(hungToken),
+        "stale completion ignored")
+    eq(saveGate.request(SaveGate.TIMEOUT_MS + 2),
+        SaveGate.Decision.START, "later save after timeout starts")
+    saveGate.finish()
     // request-time abandon: pressing save again after timeout starts
     val gate1101b = SaveGate()
     gate1101b.request(0)
     eq(gate1101b.request(SaveGate.TIMEOUT_MS + 5),
-        SaveGate.Decision.START, "1101 save press after timeout starts")
+        SaveGate.Decision.START, "save press after timeout starts")
     gate1101b.finish()
 
     // 2) Reordering text is dirty (order-sensitive fingerprint +
     //    exact baseline compare for the leave warning).
     check(Fingerprint.of("ab") != Fingerprint.of("ba"),
-        "1101 fingerprint order matters")
+        "fingerprint order matters")
     check(Fingerprint.of("one\ntwo\n") != Fingerprint.of("two\none\n"),
-        "1101 fingerprint line reorder matters")
+        "fingerprint line reorder matters")
     val reorder = DirtyTracker(); reorder.reset("ab\ncd")
     reorder.setCurrent("cd\nab")
-    check(reorder.isDirty, "1101 reorder dirty")
-    check(reorder.isDirtyExact("cd\nab"), "1101 reorder exact dirty")
-    check(!reorder.isDirtyExact("ab\ncd"), "1101 baseline exact clean")
+    check(reorder.isDirty, "reorder dirty")
+    check(reorder.isDirtyExact("cd\nab"), "reorder exact dirty")
+    check(!reorder.isDirtyExact("ab\ncd"), "baseline exact clean")
     reorder.setCurrent("ab\ncd")
-    check(!reorder.isDirty, "1101 undo back to baseline clean")
+    check(!reorder.isDirty, "undo back to baseline clean")
     // cut/paste reorder through watcher-style edits
     val cutPaste = DirtyTracker(); cutPaste.reset("one\ntwo\n")
     cutPaste.edit("one\n", "", before = "", after = "tw",
         window = "two\n", windowStart = 0)
-    check(cutPaste.isDirty, "1101 cut dirty")
+    check(cutPaste.isDirty, "cut dirty")
     cutPaste.edit("", "one\n", before = "o\n", after = "",
         window = "two\none\n", windowStart = 0)
-    check(cutPaste.isDirty, "1101 paste-reorder still dirty")
+    check(cutPaste.isDirty, "paste-reorder still dirty")
     check(cutPaste.isDirtyExact("two\none\n"),
-        "1101 paste-reorder exact dirty (leave warning fires)")
+        "paste-reorder exact dirty (leave warning fires)")
     // in-place permuted replacement, then back
     val permute = DirtyTracker(); permute.reset("abcd")
     permute.edit("bc", "cb", before = "a", after = "d",
         window = "acbd", windowStart = 0)
-    check(permute.isDirty, "1101 permuted region dirty")
+    check(permute.isDirty, "permuted region dirty")
     permute.edit("cb", "bc", before = "a", after = "d",
         window = "abcd", windowStart = 0)
-    check(!permute.isDirty, "1101 permute back clean")
+    check(!permute.isDirty, "permute back clean")
     // streamed baseline + reorder of shown prefix stays dirty
     val streamReorder = DirtyTracker(); streamReorder.reset("part1")
     streamReorder.addSegment("part2")
     streamReorder.addBaselineSegment("part2")
-    check(!streamReorder.isDirty, "1101 streamed chunk clean")
+    check(!streamReorder.isDirty, "streamed chunk clean")
     check(streamReorder.isDirtyExact("part2part1"),
-        "1101 streamed reorder exact dirty")
+        "streamed reorder exact dirty")
 
     // 3) Draft/shared transport always UTF-8; file encoding only
     //    at write time.
     val draftText = "שלום hello 😀"
     eq(DraftTransport.decode(DraftTransport.encode(draftText)), draftText,
-        "1101 draft transport roundtrip hebrew+emoji")
+        "draft transport roundtrip hebrew+emoji")
     eq(DraftTransport.decodeCharsetFor(null), "UTF-8",
-        "1101 legacy draft decodes UTF-8")
+        "legacy draft decodes UTF-8")
     eq(DraftTransport.decodeCharsetFor("windows-1255"), "UTF-8",
-        "1101 draft never decoded as file encoding")
+        "draft never decoded as file encoding")
     eq(DraftTransport.decodeCharsetFor("UTF-16LE"), "UTF-8",
-        "1101 draft never decoded as UTF-16")
+        "draft never decoded as UTF-16")
     // ...and saving that text in the chosen encoding still works
     eq(String(StrictEncode.encode("שלום", "windows-1255", false),
         java.nio.charset.Charset.forName("windows-1255")), "שלום",
-        "1101 save encoding applies at write")
+        "save encoding applies at write")
     eq(String(StrictEncode.encode(draftText, "UTF-16LE", true),
         java.nio.charset.Charset.forName("UTF-16LE"))
         .removePrefix("\uFEFF"), draftText,
-        "1101 UTF-16 save roundtrip")
+        "UTF-16 save roundtrip")
 
     // 4) Save/undo/share/state blocked until final chunk FLUSHED;
     //    incomplete stream: copy only, never overwrite, no snapshot.
     check(StreamPolicy.blocked(true, false, false),
-        "1101 streaming blocks save/undo")
+        "streaming blocks save/undo")
     check(!StreamPolicy.canSave(true, false, false, false),
-        "1101 no save-over while streaming")
+        "no save-over while streaming")
     check(!StreamPolicy.canSave(true, false, false, true),
-        "1101 no save-copy of prefix while streaming")
+        "no save-copy of prefix while streaming")
     check(StreamPolicy.canSave(true, true, false, false),
-        "1101 save after final flush")
+        "save after final flush")
     check(!StreamPolicy.canSave(true, false, true, false),
-        "1101 incomplete: no overwrite with prefix")
+        "incomplete: no overwrite with prefix")
     check(StreamPolicy.canSave(true, false, true, true),
-        "1101 incomplete: save copy allowed")
+        "incomplete: save copy allowed")
     check(!StreamPolicy.canUndoRedo(true, false, false),
-        "1101 no undo while streaming (tail drop)")
+        "no undo while streaming (tail drop)")
     check(StreamPolicy.canUndoRedo(true, true, false),
-        "1101 undo after final flush")
+        "undo after final flush")
     check(!StreamPolicy.canSnapshotText(true, false, false),
-        "1101 no draft snapshot of prefix")
+        "no draft snapshot of prefix")
     check(!StreamPolicy.canSnapshotText(true, false, true),
-        "1101 no draft snapshot of incomplete prefix")
+        "no draft snapshot of incomplete prefix")
     check(StreamPolicy.canSnapshotText(true, true, false),
-        "1101 draft snapshot after flush")
+        "draft snapshot after flush")
     check(StreamPolicy.canSave(false, false, false, false),
-        "1101 non-streamed save unaffected")
+        "non-streamed save unaffected")
 
     // Wiring: guards live in the real paths, not just policy objects
-    val editor1101 = moduleSource("Editor")
-    val main1101 = moduleSource("MainActivity")
-    check(editor1101.contains("StreamPolicy.canSave") &&
-        editor1101.contains("streamFlushedComplete = true"),
-        "1101 saveTo itself stream-guarded, flush flag set on final")
-    check(editor1101.contains("fun doUndo() { if (!streamBlocked()) history.undo() }") &&
-        editor1101.contains("fun doRedo() { if (!streamBlocked()) history.redo() }") &&
-        editor1101.split("streamBlocked()) return").size - 1 >= 3,
-        "1101 undo/redo/save/share stream-blocked")
-    check(editor1101.contains("state.undoStack.clear()") &&
-        editor1101.contains("never snapshot a streamed prefix") ||
-        editor1101.contains("Never snapshot a streamed prefix"),
-        "1101 prefix snapshots cleared at stream end")
-    check(editor1101.contains("tracker.edit(removedSegment, inserted") &&
-        editor1101.contains("isDirtyExact(edit.text)"),
-        "1101 watcher order edits + exact leave dirty")
-    check(editor1101.contains("abandonStale()") &&
-        editor1101.contains("isCurrent(token)"),
-        "1101 save watchdog + stale completion guard")
-    check(editor1101.contains("bytesCharset") &&
-        editor1101.contains("putString(\"textEncoding\""),
-        "1101 editor transport charset + draft tag")
-    check(main1101.contains("DraftTransport.encode(text)") &&
-        main1101.contains("decodeCharsetFor") &&
-        main1101.contains("bytesCharset = DraftTransport.TEXT_ENCODING"),
-        "1101 restore+shared text UTF-8 transport")
-    check(main1101.contains("if (eof) null else pending"),
-        "1101 EOF first part passes no pending")
+    check(editorSrc.contains("StreamPolicy.canSave") &&
+        editorSrc.contains("streamFlushedComplete = true"),
+        "saveTo itself stream-guarded, flush flag set on final")
+    check(editorSrc.contains("fun doUndo() { if (!streamBlocked()) history.undo() }") &&
+        editorSrc.contains("fun doRedo() { if (!streamBlocked()) history.redo() }") &&
+        editorSrc.split("streamBlocked()) return").size - 1 >= 3,
+        "undo/redo/save/share stream-blocked")
+    check(editorSrc.contains("state.undoStack.clear()") &&
+        editorSrc.contains("never snapshot a streamed prefix") ||
+        editorSrc.contains("Never snapshot a streamed prefix"),
+        "prefix snapshots cleared at stream end")
+    check(editorSrc.contains("tracker.edit(removedSegment, inserted") &&
+        editorSrc.contains("isDirtyExact(edit.text)"),
+        "watcher order edits + exact leave dirty")
+    check(editorSrc.contains("abandonStale()") &&
+        editorSrc.contains("isCurrent(token)"),
+        "save watchdog + stale completion guard")
+    check(editorSrc.contains("bytesCharset") &&
+        editorSrc.contains("putString(\"textEncoding\""),
+        "editor transport charset + draft tag")
+    check(mainSrc.contains("DraftTransport.encode(text)") &&
+        mainSrc.contains("decodeCharsetFor") &&
+        mainSrc.contains("bytesCharset = DraftTransport.TEXT_ENCODING"),
+        "restore+shared text UTF-8 transport")
+    check(mainSrc.contains("if (eof) null else pending"),
+        "EOF first part passes no pending")
 
 
     // ---- no example report; timed-out write race;
     //      >4M reorder; Settings Support section ----
     // Example/sample crash report completely gone (user).
-    val crash1102 = source("Crash")
-    val strings1102 = source("Strings")
-    val main1102 = moduleSource("MainActivity")
-    check(!crash1102.contains("sampleReport") &&
-        !strings1102.contains("previewSample") &&
-        !strings1102.contains("copySample") &&
-        !main1102.contains("sampleActions"),
-        "1102 example crash report removed everywhere")
-    check(main1102.contains("crashGuardOn") &&
-        main1102.contains("crashContains") &&
-        main1102.contains("crashNever"),
-        "1102 crash empty state guard+status+contains kept")
+    check(!crashSrc.contains("sampleReport") &&
+        !stringsSrc.contains("previewSample") &&
+        !stringsSrc.contains("copySample") &&
+        !mainSrc.contains("sampleActions"),
+        "example crash report removed everywhere")
+    check(mainSrc.contains("crashGuardOn") &&
+        mainSrc.contains("crashContains") &&
+        mainSrc.contains("crashNever"),
+        "crash empty state guard+status+contains kept")
 
     // Timed-out write race: slow old write abandoned at the gate,
     // fast newer save must land LAST. Simulated provider: a shared
     // "file" string; old write blocks inside the writer lock.
     val raceGate = SaveGate()
-    eq(raceGate.request(0), SaveGate.Decision.START, "1102 old save starts")
+    eq(raceGate.request(0), SaveGate.Decision.START, "old save starts")
     val oldToken = raceGate.token()
-    val file1102 = java.util.concurrent.atomic.AtomicReference("original")
-    val order1102 = java.util.Collections.synchronizedList(mutableListOf<String>())
+    val savedText = java.util.concurrent.atomic.AtomicReference("original")
+    val writeOrder = java.util.Collections.synchronizedList(mutableListOf<String>())
     val oldInside = java.util.concurrent.CountDownLatch(1)
     val releaseOld = java.util.concurrent.CountDownLatch(1)
     val oldThread = Thread {
@@ -1695,35 +1661,35 @@ fun main() {
             { raceGate.isCurrent(oldToken) }) {
             oldInside.countDown()
             releaseOld.await() // hung provider write
-            file1102.set("OLD"); order1102.add("old")
+            savedText.set("OLD"); writeOrder.add("old")
         }
     }
     oldThread.start(); oldInside.await()
     // Watchdog abandons old at the gate; UI/gate unblock...
     check(raceGate.abandonStale(SaveGate.TIMEOUT_MS + 1),
-        "1102 watchdog abandons hung save at gate")
+        "watchdog abandons hung save at gate")
     eq(raceGate.request(SaveGate.TIMEOUT_MS + 2),
-        SaveGate.Decision.START, "1102 newer save starts after abandon")
+        SaveGate.Decision.START, "newer save starts after abandon")
     val newToken = raceGate.token()
     val newThread = Thread {
         WriteSerializer.run("content://doc/1",
             { raceGate.isCurrent(newToken) }) {
-            file1102.set("NEW"); order1102.add("new")
+            savedText.set("NEW"); writeOrder.add("new")
         }
     }
     newThread.start()
     Thread.sleep(150) // newer write must be queued behind old IO
-    eq(file1102.get(), "original",
-        "1102 newer write waits for actual old completion")
-    check(order1102.isEmpty(), "1102 nothing landed while old hung")
+    eq(savedText.get(), "original",
+        "newer write waits for actual old completion")
+    check(writeOrder.isEmpty(), "nothing landed while old hung")
     releaseOld.countDown() // old finally finishes, lands first...
     oldThread.join(5000); newThread.join(5000)
-    eq(order1102.toList(), listOf("old", "new"),
-        "1102 writes serialized old then new")
-    eq(file1102.get(), "NEW",
-        "1102 newer save wins, stale write never overwrites")
+    eq(writeOrder.toList(), listOf("old", "new"),
+        "writes serialized old then new")
+    eq(savedText.get(), "NEW",
+        "newer save wins, stale write never overwrites")
     check(!raceGate.isCurrent(oldToken) && raceGate.isCurrent(newToken),
-        "1102 stale completion still ignored at gate")
+        "stale completion still ignored at gate")
     raceGate.finish()
     // Superseded before write start: skipped entirely.
     var skippedRan = false
@@ -1731,7 +1697,7 @@ fun main() {
         skippedRan = true; "ran"
     }
     check(skipped == null && !skippedRan,
-        "1102 generation checked at write start, stale skipped")
+        "generation checked at write start, stale skipped")
     // Different URI never blocks behind a hung write.
     val otherInside = java.util.concurrent.CountDownLatch(1)
     val releaseOther = java.util.concurrent.CountDownLatch(1)
@@ -1742,12 +1708,11 @@ fun main() {
     }
     hungThread.start(); otherInside.await()
     eq(WriteSerializer.run("content://doc/2", { true }) { "copy" },
-        "copy", "1102 save-a-copy escapes hung URI")
+        "copy", "save-a-copy escapes hung URI")
     releaseOther.countDown(); hungThread.join(5000)
-    val editor1102 = moduleSource("Editor")
-    check(editor1102.contains("WriteSerializer.run(target.toString()") &&
-        editor1102.contains("{ saveGate.isCurrent(token) }"),
-        "1102 editor writes serialized per URI, generation at start")
+    check(editorSrc.contains("WriteSerializer.run(target.toString()") &&
+        editorSrc.contains("{ saveGate.isCurrent(token) }"),
+        "editor writes serialized per URI, generation at start")
 
     // Reorder >4M chars: adjacency-preserving block swap. Sum/xor/
     // pair/triple are IDENTICAL; only the position-weighted rolling
@@ -1755,98 +1720,96 @@ fun main() {
     // the fingerprint alone must (and does) detect it.
     val blockA = "a".repeat(2_100_000)
     val blockB = "b".repeat(2_100_000)
-    val big1102 = "xy" + blockA + "xy" + blockB + "xy"
+    val bigText = "xy" + blockA + "xy" + blockB + "xy"
     val bigSwapped = "xy" + blockB + "xy" + blockA + "xy"
-    check(big1102.length > DirtyTracker.MAX_EXACT_BASELINE_CHARS,
-        "1102 reorder fixture over 4M cap")
-    val fpBig = Fingerprint.of(big1102)
+    check(bigText.length > DirtyTracker.MAX_EXACT_BASELINE_CHARS,
+        "reorder fixture over 4M cap")
+    val fpBig = Fingerprint.of(bigText)
     val fpSwap = Fingerprint.of(bigSwapped)
     check(fpBig.length == fpSwap.length && fpBig.sum == fpSwap.sum &&
         fpBig.xor == fpSwap.xor && fpBig.pair == fpSwap.pair &&
         fpBig.triple == fpSwap.triple,
-        "1102 adjacency-preserving swap invisible to old mixes")
+        "adjacency-preserving swap invisible to old mixes")
     check(fpBig.rolling != fpSwap.rolling,
-        "1102 rolling hash sees >4M reorder")
-    val bigTracker = DirtyTracker(); bigTracker.reset(big1102)
-    check(!bigTracker.isDirty, "1102 big baseline clean")
+        "rolling hash sees >4M reorder")
+    val bigTracker = DirtyTracker(); bigTracker.reset(bigText)
+    check(!bigTracker.isDirty, "big baseline clean")
     bigTracker.setCurrent(bigSwapped)
-    check(bigTracker.isDirty, "1102 >4M reorder dirty by fingerprint")
+    check(bigTracker.isDirty, ">4M reorder dirty by fingerprint")
     check(bigTracker.isDirtyExact(bigSwapped),
-        "1102 >4M reorder leave warning fires (no exact cap gate)")
-    bigTracker.setCurrent(big1102)
-    check(!bigTracker.isDirty, "1102 big undo back clean")
+        ">4M reorder leave warning fires (no exact cap gate)")
+    bigTracker.setCurrent(bigText)
+    check(!bigTracker.isDirty, "big undo back clean")
     // Watcher-style incremental edits on the >4M text: replace block
     // A with B, then block B with A (chunk windows like the watcher).
-    val inc1102 = DirtyTracker(); inc1102.reset(big1102)
-    val rangeA = inc1102.chunkRangeFor(2, blockA.length)
+    val incremental = DirtyTracker(); incremental.reset(bigText)
+    val rangeA = incremental.chunkRangeFor(2, blockA.length)
     val winA = bigSwapped.substring(rangeA.first,
         rangeA.second) // same length swap: window aligns
-    inc1102.edit(blockA, blockB, before = "y", after = "x",
+    incremental.edit(blockA, blockB, before = "y", after = "x",
         window = winA, windowStart = rangeA.first)
-    check(inc1102.isDirty, "1102 incremental big edit dirty")
+    check(incremental.isDirty, "incremental big edit dirty")
     val posB = 2 + blockA.length + 2
-    val rangeB = inc1102.chunkRangeFor(posB, blockB.length)
+    val rangeB = incremental.chunkRangeFor(posB, blockB.length)
     val winB = bigSwapped.substring(rangeB.first, rangeB.second)
-    inc1102.edit(blockB, blockA, before = "y", after = "x",
+    incremental.edit(blockB, blockA, before = "y", after = "x",
         window = winB, windowStart = rangeB.first)
-    check(inc1102.isDirty, "1102 incremental >4M reorder still dirty")
-    check(inc1102.isDirtyExact(bigSwapped),
-        "1102 incremental >4M reorder exact-path dirty")
+    check(incremental.isDirty, "incremental >4M reorder still dirty")
+    check(incremental.isDirtyExact(bigSwapped),
+        "incremental >4M reorder exact-path dirty")
     // Incremental rolling equals full recompute after small edits.
-    val small1102 = DirtyTracker(); small1102.reset("hello world, hello AnyRead")
-    val rangeS = small1102.chunkRangeFor(6, 5)
-    small1102.edit("world", "there", before = "o ", after = ", ",
+    val smallTracker = DirtyTracker(); smallTracker.reset("hello world, hello AnyRead")
+    val rangeS = smallTracker.chunkRangeFor(6, 5)
+    smallTracker.edit("world", "there", before = "o ", after = ", ",
         window = "hello there, hello AnyRead".substring(
             rangeS.first, rangeS.second), windowStart = rangeS.first)
-    check(small1102.isDirty, "1102 small watcher edit dirty")
-    small1102.setCurrent("hello world, hello AnyRead")
-    check(!small1102.isDirty, "1102 small revert clean")
-    check(editor1102.contains("tracker.chunkRangeFor(a, b)") &&
-        editor1102.contains("window = window, windowStart = editWinStart"),
-        "1102 watcher supplies chunk window to tracker")
+    check(smallTracker.isDirty, "small watcher edit dirty")
+    smallTracker.setCurrent("hello world, hello AnyRead")
+    check(!smallTracker.isDirty, "small revert clean")
+    check(editorSrc.contains("tracker.chunkRangeFor(a, b)") &&
+        editorSrc.contains("window = window, windowStart = editWinStart"),
+        "watcher supplies chunk window to tracker")
 
     // Settings Support section + footer (reference adapted).
-    val home1102 = moduleSource("Home")
-    check(home1102.contains("sectionLabel(Strings[\"support\"])") &&
-        home1102.contains("supportRow(Strings[\"whatsNew\"], external = true)") &&
-        home1102.contains("supportRow(Strings[\"helpCenter\"], external = true)") &&
-        home1102.contains("supportRow(Strings[\"sendFeedback\"], external = false)") &&
-        home1102.contains("supportRow(Strings[\"legal\"], external = false)"),
-        "1102 support card rows arrows/chevrons")
-    check(home1102.contains("SupportLinks.ISSUE_CHOOSER") &&
-        home1102.contains("showWhatsNew()") &&
-        home1102.contains("showHelpCenter()") &&
-        home1102.contains("showLegal()"),
-        "1102 support destinations wired")
-    check(home1102.contains("getIdentifier(\"ic_launcher\"") &&
-        home1102.contains("appVersionName() + \" (\" + appVersionCode()"),
-        "1102 footer icon + version (code)")
+    check(homeSrc.contains("sectionLabel(Strings[\"support\"])") &&
+        homeSrc.contains("supportRow(Strings[\"whatsNew\"], external = true)") &&
+        homeSrc.contains("supportRow(Strings[\"helpCenter\"], external = true)") &&
+        homeSrc.contains("supportRow(Strings[\"sendFeedback\"], external = false)") &&
+        homeSrc.contains("supportRow(Strings[\"legal\"], external = false)"),
+        "support card rows arrows/chevrons")
+    check(homeSrc.contains("SupportLinks.ISSUE_CHOOSER") &&
+        homeSrc.contains("showWhatsNew()") &&
+        homeSrc.contains("showHelpCenter()") &&
+        homeSrc.contains("showLegal()"),
+        "support destinations wired")
+    check(homeSrc.contains("getIdentifier(\"ic_launcher\"") &&
+        homeSrc.contains("appVersionName() + \" (\" + appVersionCode()"),
+        "footer icon + version (code)")
     eq(SupportLinks.REPO, "https://github.com/sudo-py-dev/anyread",
-        "1102 support repo link")
+        "support repo link")
     eq(SupportLinks.ISSUE_CHOOSER,
         "https://github.com/sudo-py-dev/anyread/issues/new/choose",
-        "1102 feedback issue chooser link")
-    check(Strings.parityOk(), "1102 HE/EN parity support strings")
-    val wasHe1102 = Strings.hebrew
+        "feedback issue chooser link")
+    check(Strings.parityOk(), "HE/EN parity support strings")
+    val hebrewBeforeSupport = Strings.hebrew
     Strings.hebrew = false
-    eq(Strings["whatsNew"], "What's new", "1102 whatsNew EN")
-    eq(Strings["support"], "Support", "1102 support EN")
+    eq(Strings["whatsNew"], "What's new", "whatsNew EN")
+    eq(Strings["support"], "Support", "support EN")
     check(Strings["changelogBody"].contains("0.0.1") &&
         Strings["legalBody"].contains("MIT") &&
         Strings["helpBody"].contains("Crash reports"),
-        "1102 support page bodies EN")
+        "support page bodies EN")
     Strings.hebrew = true
     check(Strings["whatsNew"].isNotBlank() &&
         Strings["helpCenter"].isNotBlank() &&
         Strings["sendFeedback"].isNotBlank() &&
         Strings["legal"].isNotBlank() &&
         Strings["changelogBody"].contains("0.0.1"),
-        "1102 support strings HE present")
-    Strings.hebrew = wasHe1102
-    val surface1102 = source("Surface")
-    check(surface1102.contains("\"external\" to \"M9 5v2h6.59") &&
-        surface1102.contains("\"external\")) scaleX = -1f"),
-        "1102 external arrow icon + RTL mirror")
+        "support strings HE present")
+    Strings.hebrew = hebrewBeforeSupport
+    check(surfaceSrc.contains("\"external\" to \"M9 5v2h6.59") &&
+        surfaceSrc.contains("\"external\")) scaleX = -1f"),
+        "external arrow icon + RTL mirror")
 
     auditOfficeTests()
     auditTextTests()
