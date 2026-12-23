@@ -21,14 +21,14 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+env:
+  VERSION: ${{ inputs.version }}
+
 jobs:
-  release:
+  # Downloads tools and runs the project's code, so it never sees the key.
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    permissions:
-      contents: write # to create the release
-    env:
-      VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -37,14 +37,15 @@ jobs:
       - name: Check that this can be released
         env:
           GH_TOKEN: ${{ github.token }}
-          HALF_A_KEY: ${{ (secrets.SIGNING_KEYSTORE_BASE64 != '') != (secrets.SIGNING_PASSWORD != '') }}
+          # This job is outside the environment, so it can only see secrets saved in the wrong place.
+          OPEN_KEY: ${{ secrets.SIGNING_KEYSTORE_BASE64 != '' || secrets.SIGNING_PASSWORD != '' }}
         run: |
           stop() { echo "::error::$1"; exit 1; }
           [ "$GITHUB_REF" = "refs/heads/main" ] || stop "Releases are made from main only."
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "Write the version like 0.0.1."
           grep -qxF "VERSION_NAME=\"$VERSION\"" build.sh || stop "build.sh holds a different version."
           [ -s "docs/releases/$VERSION.md" ] || stop "docs/releases/$VERSION.md is missing."
-          [ "$HALF_A_KEY" = "false" ] || stop "Only one of the two signing secrets is saved."
+          [ "$OPEN_KEY" = "false" ] || stop "Move the signing secrets from the repository to the release environment."
           tags="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[].ref')"
           ! grep -qxF "refs/tags/v$VERSION" <<< "$tags" || stop "v$VERSION is already released."
 
@@ -53,48 +54,80 @@ jobs:
       - name: JVM tests
         run: ./test.sh
 
-      - name: Build and sign the APK
+      # build.sh signs its APK with a key made for this run only. The file
+      # from just before that step is what the next job signs.
+      - name: Build the APK
+        run: |
+          KEY_DIR="$RUNNER_TEMP/throwaway-key" ./build.sh
+          mkdir release
+          cp build/aligned.apk release/unsigned.apk
+          cp "docs/releases/$VERSION.md" release/notes.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+          retention-days: 7
+
+  # The only job with the key. It waits for the owner's approval, and runs
+  # nothing from the repository.
+  sign:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+
+      - name: Check the unsigned APK
+        run: |
+          stop() { echo "::error::$1"; exit 1; }
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -name '[0-9]*[0-9]' | sort -V | tail -n 1)"
+          echo "TOOLS=$tools" >> "$GITHUB_ENV"
+          about="$("$tools/aapt2" dump badging unsigned.apk)"
+          grep -q "^package: name='com.sudopydev.anyread' .*versionName='$VERSION'" <<< "$about" \
+            || stop "This is not AnyRead $VERSION."
+          ! grep -q "uses-permission" <<< "$about" || stop "The APK asks for a permission."
+
+      - name: Sign
         env:
           KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          EXPECTED: ${{ vars.SIGNING_CERT_SHA256 }}
         run: |
-          export KEY_DIR="$RUNNER_TEMP/signing"
-          trap 'rm -rf "$KEY_DIR"' EXIT
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            (umask 077; mkdir "$KEY_DIR"
-              base64 --decode <<< "$KEYSTORE_BASE64" > "$KEY_DIR/anyread.keystore"
-              printf '%s\n' "$KEYSTORE_PASSWORD" > "$KEY_DIR/keystore-password.txt")
-          else
-            # build.sh makes a key, and it is gone after this step.
-            echo "::warning::No saved key: signed with a one-time key. The next version will not install over this one."
-          fi
-          unset KEYSTORE_BASE64 KEYSTORE_PASSWORD
-          ./build.sh
-
-      - name: Check the APK
-        run: |
-          apk="out/AnyRead-v$VERSION.apk"
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          permissions="$("$tools/aapt2" dump permissions "$apk")"
-          if grep -q "uses-permission" <<< "$permissions"; then
-            echo "::error::The APK asks for a permission."; exit 1
-          fi
-          certificate="$("$tools/apksigner" verify --print-certs "$apk" | grep "SHA-256")"
+          stop() { echo "::error::$1"; exit 1; }
+          [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$EXPECTED" ] \
+            || stop "The release environment needs the key, its password and its certificate. See docs/releases/README.md."
+          key="$RUNNER_TEMP/anyread.keystore"
+          trap 'rm -f "$key"' EXIT
+          (umask 077; base64 --decode <<< "$KEYSTORE_BASE64" > "$key")
+          "$TOOLS/apksigner" sign --ks "$key" --ks-key-alias anyread \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
+            --out AnyRead.apk unsigned.apk
+          found="$("$TOOLS/apksigner" verify --print-certs AnyRead.apk \
+            | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)"
+          [ "$found" = "$EXPECTED" ] || stop "Signed with another key than SIGNING_CERT_SHA256 says."
           {
             echo "### AnyRead $VERSION"
-            echo "Signing certificate and APK checksum:"
-            echo '```'; echo "$certificate"; sha256sum "$apk"; echo '```'
+            echo "Signing certificate and APK checksum (SHA-256):"
+            echo '```'; echo "$found"; sha256sum AnyRead.apk; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      # The same file name in every release, so that
+      # releases/latest/download/AnyRead.apk always downloads the newest.
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           DRAFT: ${{ inputs.draft }}
         run: |
-          # The same file name in every release, so that
-          # releases/latest/download/AnyRead.apk always downloads the newest.
-          cp "out/AnyRead-v$VERSION.apk" out/AnyRead.apk
-          gh release create "v$VERSION" out/AnyRead.apk \
+          gh release create "v$VERSION" AnyRead.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "AnyRead $VERSION" --notes-file "docs/releases/$VERSION.md" \
+            --title "AnyRead $VERSION" --notes-file notes.md \
             --draft="$DRAFT"
