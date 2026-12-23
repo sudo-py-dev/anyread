@@ -24,7 +24,7 @@ All sources live in `src/com/sudopydev/glassreader/`:
 | `Components.kt`, `Glass.kt`, `GroupedList.kt`, `OptionGlyphs.kt` | Shared UI parts: bars, pills, buttons, search, grouped rows and switches, icons. |
 | `WindowInsets.kt`, `Keyboard.kt`, `Accessibility.kt` | System bars and cutouts, keyboard, roles and headings for screen readers. |
 | `CrashGuard.kt`, `CrashScreen.kt`, `Crash.kt` | Local crash capture, its screen, and the report format (pure). |
-| `Home.kt` | Home screen: recents, search, open/new. |
+| `Home.kt`, `HomeSelection.kt` | Home screen: recents, search, open/new; picking several recents to remove. |
 | `Settings.kt`, `SettingsPickers.kt`, `SupportPages.kt` | Settings, its choice pages, and the in-app support pages. |
 | `Editor.kt` | The editor screen: layout, menu, leaving, snapshot. Connects the parts below. |
 | `EditorDocument.kt` | What is open, without views: decoding, encoding, dirty state, what may be saved over. |

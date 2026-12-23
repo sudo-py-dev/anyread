@@ -29,7 +29,7 @@ fun MainActivity.showHome() {
     // M3: New text lives once, as the labeled tonal button below;
     // the top bar keeps one tonal icon button (settings). No
     // duplicated action, no ambiguous pencil icon.
-    val top = makeTopBarCustom(
+    val homeBar = makeTopBarCustom(
         Strings["app"],
         null,
         iconButton("settings", Strings["settings"]) { showSettings() }
@@ -37,25 +37,24 @@ fun MainActivity.showHome() {
 
     // ONE action button: grey circle + (user example) opening a
     // slide-up menu with Open file / New text (icon+label).
-    fun bottomActions(): GlassBar {
-        val bottom = GlassBar(this, pal, 30f).apply { plain() }
-        lateinit var plus: FrameLayout
-        plus = FrameLayout(this).apply {
-            background = circleBg() // identical to settings/top circles
-            m3Button(Strings["open"] + " / " + Strings["new"])
-            addView(IconView(this@showHome, "plus", pal.text),
-                FrameLayout.LayoutParams(dp(Tokens.Icon.pill), dp(Tokens.Icon.pill), Gravity.CENTER))
-            pressSpring()
-            setOnClickListener {
-                showMenu(plus, listOf(
-                    MenuItem(Strings["open"], "file") { pickFile() },
-                    MenuItem(Strings["new"], "edit") { newTextFile() }
-                ))
-            }
+    lateinit var plus: FrameLayout
+    plus = FrameLayout(this).apply {
+        background = circleBg() // identical to settings/top circles
+        m3Button(Strings["open"] + " / " + Strings["new"])
+        addView(IconView(this@showHome, "plus", pal.text),
+            FrameLayout.LayoutParams(dp(Tokens.Icon.pill), dp(Tokens.Icon.pill), Gravity.CENTER))
+        pressSpring()
+        setOnClickListener {
+            showMenu(plus, listOf(
+                MenuItem(Strings["open"], "file") { pickFile() },
+                MenuItem(Strings["new"], "edit") { newTextFile() }
+            ))
         }
-        bottom.addView(plus, FrameLayout.LayoutParams(
+    }
+    fun bottomActions(vararg circles: View) = GlassBar(this, pal, 30f).apply {
+        plain()
+        for (circle in circles) addView(circle, FrameLayout.LayoutParams(
             dp(Sizing.PILL_HEIGHT_DP.toFloat()), dp(Sizing.PILL_HEIGHT_DP.toFloat()), Gravity.CENTER))
-        return bottom
     }
 
     if (recents.isEmpty()) {
@@ -79,7 +78,7 @@ fun MainActivity.showHome() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER))
         }
-        setScreen("home", centered, top, bottomActions(),
+        setScreen("home", centered, homeBar, bottomActions(plus),
             Gravity.BOTTOM or Gravity.END)
         stateProvider = { android.os.Bundle().apply { putString("screen", "home") } }
         return
@@ -98,19 +97,22 @@ fun MainActivity.showHome() {
     header.addView(tv(Strings["recents"], Tokens.Type.small, pal.text2, bold = true).apply {
         letterSpacing = 0.08f
     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    // Text button (M3 low emphasis): labeled, 48dp target, state layer.
-    header.addView(tv(Strings["clearRecents"], Tokens.Type.small, pal.text2,
-        gravity = Gravity.CENTER).apply {
-        setPadding(dp(Tokens.Space.lg), dp(Tokens.Space.md), dp(Tokens.Space.lg), dp(Tokens.Space.md))
-        minimumHeight = dp(Tokens.Size.touchMin.toFloat())
-        background = stateLayerBg(Tokens.Radius.chip)
-        m3Button(Strings["clearRecents"]); tooltipText = null
-        setOnClickListener {
-            showDialog(Strings["clearRecents"], Strings["clearRecentsBody"], Strings["clearRecents"], {
-                clearRecents(); showHome()
-            }, danger = true)
-        }
-    })
+    var shownRows: List<Recent> = emptyList()
+    lateinit var removeRows: (Set<String>) -> Unit
+    lateinit var selection: HomeSelection
+    selection = HomeSelection(this, homeBar, plus, { shownRows.map { it.uri } }) { picked ->
+        // Files that arrived in the list meanwhile are not in "all".
+        val all = recents.all { it.uri in picked }
+        val label = Strings[if (all) "clearRecents" else "remove"]
+        showDialog(when {
+            all -> label
+            picked.size == 1 -> Strings["removeOne"]
+            else -> Strings["removeMany"].format(picked.size)
+        }, Strings[if (all) "clearRecentsBody" else "removeBody"], label, {
+            selection.leave(); removeRows(picked)
+        }, danger = true)
+    }
+    header.addView(selection.button)
     col.addView(header)
 
     val card = groupCard(clip = true)
@@ -119,11 +121,9 @@ fun MainActivity.showHome() {
     // the user scrolls near the bottom. One icon per row (by file
     // type), no tile behind it, no chevron, shared date format.
     val dateFormat = DateFormat.getDateInstance(DateFormat.MEDIUM)
-    var shownRows: List<Recent> = emptyList()
     var renderedRows = 0
     var filterText = ""
     val staleUris = HashSet<String>()
-    lateinit var removeRow: (String) -> Unit
 
     fun buildRow(recent: Recent, index: Int, total: Int): View {
         val kind = try { Detect.Kind.valueOf(recent.kind) } catch (e: Exception) { Detect.Kind.TEXT }
@@ -154,22 +154,20 @@ fun MainActivity.showHome() {
         })
         row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.setOnClickListener {
-            if (recent.uri in staleUris) {
+            if (selection.isActive) selection.toggle(recent.uri)
+            else if (recent.uri in staleUris) {
                 showDialog(Strings["unsupported"], Strings["fileGone"],
-                    Strings["remove"], { removeRow(recent.uri) },
+                    Strings["remove"], { removeRows(setOf(recent.uri)) },
                     danger = true)
             } else openUri(Uri.parse(recent.uri))
         }
         row.setOnLongClickListener {
-            showMenu(row, listOf(
-                MenuItem(Strings["open"], "file") { openUri(Uri.parse(recent.uri)) },
-                MenuItem(Strings["remove"], "trash", danger = true) {
-                    removeRow(recent.uri)
-                }
-            ))
+            if (selection.isActive) selection.toggle(recent.uri)
+            else selection.enter(recent.uri)
             true
         }
-        swipeToRemove(row) { removeRow(recent.uri) }
+        selection.attach(recent.uri, row)
+        swipeToRemove(row, { !selection.isActive }) { removeRows(setOf(recent.uri)) }
         val holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         holder.addView(row, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -196,10 +194,12 @@ fun MainActivity.showHome() {
         val keep = if (filter == filterText) renderedRows else 0
         filterText = filter
         card.removeAllViews()
+        selection.forgetRows()
         shownRows = recents.filter {
             filter.isBlank() || it.name.contains(filter, ignoreCase = true)
         }
         renderedRows = 0
+        selection.refresh()
         if (shownRows.isEmpty()) {
             card.addView(tv(Strings["noResults"], Tokens.Type.body, pal.text2, gravity = Gravity.CENTER).apply {
                 setPadding(dp(Tokens.Space.page), dp(Tokens.Space.section), dp(Tokens.Space.page), dp(Tokens.Space.section))
@@ -208,8 +208,8 @@ fun MainActivity.showHome() {
         }
         appendBatch(maxOf(keep, LoadPolicy.HOME_BATCH))
     }
-    removeRow = { uri ->
-        removeRecent(uri)
+    removeRows = { uris ->
+        removeRecents(uris)
         recents = recents()
         if (recents.isEmpty()) showHome() else renderRows(filterText)
     }
@@ -265,7 +265,7 @@ fun MainActivity.showHome() {
         if (child != null && renderedRows < shownRows.size &&
             scrollY + sv.height >= child.height - dp(Tokens.Space.hero)) appendBatch()
     }
-    setScreen("home", homeScroll, top, bottomActions(),
+    setScreen("home", homeScroll, selection.top, bottomActions(plus, selection.action),
         Gravity.BOTTOM or Gravity.END)
     stateProvider = { android.os.Bundle().apply { putString("screen", "home") } }
     checkStale()
@@ -284,7 +284,7 @@ catch (e: Exception) { true } // no permission, or the document is gone
 /** Horizontal swipe on a list row. Tracks the finger on screen (the row
  *  moves with it), takes over from scrolling and long-press only once
  *  clearly sideways, and removes on release, never on a cancel. */
-private fun MainActivity.swipeToRemove(row: View, onRemove: () -> Unit) {
+private fun MainActivity.swipeToRemove(row: View, allowed: () -> Boolean, onRemove: () -> Unit) {
     val slop = ViewConfiguration.get(this).scaledTouchSlop
     var downX = 0f; var downY = 0f; var swiping = false
     fun settle(v: View) {
@@ -298,7 +298,7 @@ private fun MainActivity.swipeToRemove(row: View, onRemove: () -> Unit) {
                 downX = e.rawX; downY = e.rawY; swiping = false
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!swiping && abs(dx) > 2 * slop &&
+                if (!swiping && allowed() && abs(dx) > 2 * slop &&
                     abs(dx) > 2 * abs(e.rawY - downY)) {
                     swiping = true
                     v.parent?.requestDisallowInterceptTouchEvent(true)

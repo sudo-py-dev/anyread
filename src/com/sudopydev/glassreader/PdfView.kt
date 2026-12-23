@@ -119,11 +119,7 @@ fun MainActivity.buildPdfScreen(uri: Uri, name: String, pages: PdfPages,
             shareUri(uri, name, Detect.Kind.PDF)
         })
     }
-    val top = makeTopBar(name, facts, { showHome() }, listOf(more)).apply {
-        // Over a solid strip: back, title and menu never blend into a page.
-        setBackgroundColor(pal.bg)
-        elevation = dpF(Tokens.Elevation.segmented)
-    }
+    val top = makeTopBar(name, facts, { showHome() }, listOf(more))
 
     onBackAction = { if (find.isOpen) find.close() else showHome(); true }
     val buttons = listOfNotNull(previous, pageLabel, next,

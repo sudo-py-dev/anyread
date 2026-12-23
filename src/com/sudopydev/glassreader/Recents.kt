@@ -23,12 +23,6 @@ fun MainActivity.recents(): List<Recent> {
     return out
 }
 
-fun MainActivity.clearRecents() {
-    recentsCache = emptyList()
-    prefs.edit().remove("recents").apply()
-    releaseStaleGrants()
-}
-
 private fun MainActivity.storeRecents(list: List<Recent>) {
     val arr = JSONArray()
     for (r in list) {
@@ -49,8 +43,8 @@ fun MainActivity.addRecent(uri: Uri, name: String, kind: Detect.Kind) {
     releaseStaleGrants()
 }
 
-fun MainActivity.removeRecent(uri: String) {
-    storeRecents(recents().filter { it.uri != uri })
+fun MainActivity.removeRecents(uris: Set<String>) {
+    storeRecents(recents().filter { it.uri !in uris })
     releaseStaleGrants()
 }
 

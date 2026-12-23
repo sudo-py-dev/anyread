@@ -60,8 +60,8 @@ document leaves is when you tap Share yourself.
 - **Big files stream in parts** off the UI thread (64 MB cap) instead of
   freezing or running out of memory; saving is guarded until loading
   completes.
-- Recents on the home screen (persistable URI grants), search, swipe or
-  long-press to remove, clear-all.
+- Recents on the home screen (persistable URI grants), search, swipe to
+  remove, or select several (or all) and remove them together.
 
 ### Design
 
