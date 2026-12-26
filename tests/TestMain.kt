@@ -26,6 +26,7 @@ fun zipOf(vararg entries: Pair<String, String>): ByteArray {
 }
 
 fun main() {
+    fileOpenTests()
     // The app's own sources, for the checks that guard how it is written.
     val mainSrc = moduleSource("MainActivity")
     val homeSrc = moduleSource("Home")
