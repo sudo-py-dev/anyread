@@ -114,19 +114,24 @@ class Tour:
         area = self.find(lambda n: n.get("class") == "android.widget.EditText")
         self.picture("editor-empty")
         self.tap_node(area)
-        shell("input", "text", "AnyRead%sstays%soffline.")
-        self.find(lambda n: "AnyRead stays offline." in n.get("text", ""))
+        self.find(lambda n: n.get("class") == "android.widget.EditText" and n.get("focused") == "true")
+        self.picture("editor-keyboard")
+        sample = "AnyRead" if self.width > self.height else "AnyRead stays offline."
+        shell("input", "text", sample.replace(" ", "%s"))
+        self.find(lambda n: sample == n.get("text", ""))
         self.back()  # keyboard
         self.tap(t["more"])
         self.label(t["save"])
         self.picture("editor-menu")
         self.back()  # menu
         self.picture("editor-draft")
-        self.back()
+        # Dismissing a menu can restore the editor IME. The app's Back button
+        # tests the leave guard independently of Android's IME Back handling.
+        self.tap(t["back"])
         self.label(t["discard_title"])
         self.picture("discard-dialog")
         self.tap(t["cancel"])
-        self.find(lambda n: "AnyRead stays offline." in n.get("text", ""))
+        self.find(lambda n: sample == n.get("text", ""))
 
 
 def capture(look, out):
