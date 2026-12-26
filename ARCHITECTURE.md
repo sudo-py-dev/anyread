@@ -23,7 +23,7 @@ All sources live in `src/com/sudopydev/anyread/`, one folder per area:
 |---|---|
 | `MainActivity.kt` | The single activity: lifecycle, settings state, executors, rebuild on configuration change, activity results. |
 | `Navigation.kt`, `ScreenState.kt`, `Recents.kt` | Swapping screens, saving and restoring them, the recents list. |
-| `Intents.kt`, `FileOpener.kt` | Incoming and outgoing intents, and the detect-then-open pipeline. |
+| `Intents.kt`, `FileOpener.kt`, `OpenFileMetadata.kt`, `ReadFileContent.kt` | Incoming and outgoing intents, and the detect-then-open pipeline. |
 
 ### `home/`: Home, settings, support pages
 
@@ -75,20 +75,20 @@ All sources live in `src/com/sudopydev/anyread/`, one folder per area:
 | `Detect.kt` | File-type and charset detection: metadata, magic bytes, ZIP subtype, BOM/charset sniffing (UTF-8/16/32, windows-1255). Pure logic. |
 | `TextSample.kt` | Bounded text-versus-binary checks, including decoded UTF-16 and UTF-32 samples. Pure logic. |
 | `Chunked.kt` | Chunked/streaming load policy for large text files (parts, caps, coalesced appends). |
-| `Guard.kt` | Guards: binary-content detection, placeholder/autofill guard, external-change check, restore and share policy. |
-| `Reliability.kt` | Save integrity: save gate (one write in flight, queue), dirty fingerprinting, strict encoding, write verification, undo bounds. |
+| `Detect.kt`, `TextSample.kt`, `PlaceholderGuard.kt`, `UriPolicy.kt` | Guards: document detection, placeholder/autofill protection and incoming URI checks. |
+| `SaveGate.kt`, `DirtyTracker.kt`, `Fingerprint.kt`, `DocumentEncoding.kt`, `WriteVerify.kt`, `DocumentLimits.kt` | Save integrity, dirty tracking, encoding, read-back verification and document limits. |
 
 ### `ui/`: Shared UI parts, design tokens, strings
 
 | File | Role |
 |---|---|
-| `Overlays.kt` | The one host for menus and dialogs: scrim, focus, keyboard, back, scrolling when space is short. |
-| `Components.kt`, `Surface.kt`, `GroupedList.kt`, `OptionGlyphs.kt` | Shared UI parts: bars, pills, buttons, search, grouped rows and switches, icons. |
+| `OverlayHost.kt`, `Menus.kt`, `Dialogs.kt` | The shared host for menus and dialogs: scrim, focus, keyboard, back, scrolling when space is short. |
+| `Components.kt`, `ViewButtons.kt`, `ScreenChrome.kt`, `SearchControls.kt`, `GroupedList.kt`, `OptionGlyphs.kt` | Shared UI parts: bars, pills, buttons, search, grouped rows and switches, icons. |
 | `WindowInsets.kt`, `Keyboard.kt`, `Accessibility.kt` | System bars and cutouts, keyboard, roles and headings for screen readers. |
 | `Segmented.kt` | The switch used for Plain/Preview and for the sheets of a workbook. |
 | `ScrollThumb.kt` | The drag handle for long content, shared by PDFs and sheets. |
-| `Surface.kt` | Surface UI primitives: floating bars/pills, backdrop blur, icons (drawn Material-style paths), press/spring motion. |
-| `Tokens.kt` | The single design-token source: colors, spacing, radius, type, icon/component sizes, alpha, motion. Grep tests ban raw hex/dp/durations elsewhere. |
+| `Surface.kt`, `Icons.kt`, `IconView.kt` | Surface primitives: floating bars, vector icons and press motion. |
+| `Tokens.kt` and `Palette.kt` | Design tokens: colors, spacing, radius, type, icon/component sizes, alpha and motion. Grep tests ban raw hex/dp/durations elsewhere. |
 | `Strings.kt` | Localized strings (English/Hebrew) and UI-direction handling. |
 
 ### `crash/`: Crash capture and reports
@@ -218,7 +218,7 @@ Hebrew is a first-class layout, not a mirror afterthought:
 
 ## Design system
 
-`Tokens.kt` is the only place raw values may live: palette (sampled
+`Tokens.kt` and `Palette.kt` are where raw design values live: palette (sampled
 programmatically from reference screenshots, e.g. background `#1E1E1E`,
 surface `#2C2C2E`, stroke `#4B4B4D`, secondary text `#98989C`), spacing,
 radius, type, icon sizes, alpha, and motion durations. Grep-based tests

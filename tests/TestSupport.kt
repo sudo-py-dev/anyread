@@ -11,7 +11,17 @@ private val SOURCES: Map<String, java.io.File> =
 
 fun allSources(): Collection<java.io.File> = SOURCES.values
 
-fun source(name: String): String = SOURCES.getValue(name).readText()
+private val SPLIT_SOURCES = mapOf(
+    "Components" to listOf("Components", "ViewButtons", "SearchControls", "ScreenChrome"),
+    "Overlays" to listOf("OverlayHost", "Menus", "Dialogs"),
+    "FileOpener" to listOf("OpenFileMetadata", "ReadFileContent", "FileOpener"),
+    "Surface" to listOf("Surface", "Icons", "IconView"),
+    "Tokens" to listOf("Tokens", "Palette"),
+    "Crash" to listOf("Crash", "SupportLinks"),
+)
+
+fun source(name: String): String =
+    SPLIT_SOURCES.getOrElse(name) { listOf(name) }.joinToString("\n") { SOURCES.getValue(it).readText() }
 
 /** A module's source, all of its files together, so a source check keeps
  *  guarding its rule wherever inside the module the code lives. */

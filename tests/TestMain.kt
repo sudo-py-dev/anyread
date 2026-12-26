@@ -426,9 +426,10 @@ fun main() {
     val dpRe = Regex("\\bdpF?\\(\\s*[0-9]")
     val durRe = Regex("(setDuration|duration\\s*=)\\s*\\(?\\s*[0-9]")
     for (f in allSrc) {
-        if (f.name == "Tokens.kt") continue
         val t = f.readText()
-        check(!hexRe.containsMatchIn(t), "no raw hex outside Tokens: " + f.name)
+        if (f.name !in setOf("Tokens.kt", "Palette.kt")) {
+            check(!hexRe.containsMatchIn(t), "no raw hex outside design tokens: " + f.name)
+        }
         check(!dpRe.containsMatchIn(t), "no literal dp outside Tokens: " + f.name)
         check(!durRe.containsMatchIn(t), "no literal duration outside Tokens: " + f.name)
     }
