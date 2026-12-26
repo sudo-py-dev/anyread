@@ -1,47 +1,11 @@
 package com.sudopydev.anyread
 
-import android.graphics.drawable.GradientDrawable
-import android.net.Uri
-import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
-
-fun MainActivity.showEditor(uri: Uri?, name: String, result: Detect.Result, bytes: ByteArray,
-                            pending: PendingTextLoad? = null,
-                            restoredDirty: Boolean = false,
-                            restoredCursor: Int = 0,
-                            restoredPreview: Boolean = false,
-                            restoredBrandNew: Boolean = false,
-                            restoredLossy: Boolean = false,
-                            bytesCharset: String? = null) {
-    EditorScreen(this, EditorRequest(uri, name, result, bytes, pending,
-        restoredDirty, restoredCursor, restoredPreview, restoredBrandNew,
-        restoredLossy, bytesCharset)).show()
-}
-
-/** Small label floating over content; never content itself. */
-fun MainActivity.floatingNote(): TextView =
-    tv("", Tokens.Type.small, pal.text2, gravity = Gravity.CENTER).apply {
-        visibility = View.GONE
-        isFocusable = false; isFocusableInTouchMode = false
-        isClickable = false
-        setPadding(dp(Tokens.Space.page), dp(Tokens.Space.md), dp(Tokens.Space.page), dp(Tokens.Space.md))
-        background = GradientDrawable().apply {
-            cornerRadius = dpF(Tokens.Radius.tab); setColor(pal.surface)
-        }
-    }
-
-fun simpleWatcher(onChange: () -> Unit): TextWatcher = object : TextWatcher {
-    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-    override fun afterTextChanged(s: Editable?) { onChange() }
-}
 
 /** The text editor screen. Owns the layout and connects the parts:
  *  [doc] what is open, [area] the text, [history] changes and undo,
@@ -78,8 +42,9 @@ class EditorScreen(val act: MainActivity, private val request: EditorRequest) {
         undoButton, redoButton,
         act.bareIcon("search", Strings["find"]) { find.open() }
     ))
-    private val moreButton = act.iconButton("more", Strings["more"]) { showMenu() }
-    private val top = act.makeTopBar(state.name, subtitle(), { leave() },
+    private val moreButton: View = act.iconButton("more", Strings["more"]) { openEditorMenu(moreButtonRef()) }
+    private fun moreButtonRef() = moreButton
+    private val top = act.makeTopBar(state.name, editorSubtitle(), { leaveEditor() },
         listOf(moreButton))
     private val titleView = top.getChildAt(1) as? TextView
 
@@ -115,15 +80,15 @@ class EditorScreen(val act: MainActivity, private val request: EditorRequest) {
             when {
                 find.isOpen -> find.close()
                 preview.isOn -> preview.setMode(false)
-                else -> leave()
+                else -> leaveEditor()
             }
             true
         }
         act.setScreen("editor", container, top, bottomPill)
         // Registered AFTER setScreen (which clears the previous screen's):
-        act.leaveGuard = { action -> confirmLeave(action) }
+        act.leaveGuard = { action -> confirmEditorLeave(action) }
         act.saveAsHandler = { target -> save.saveTo(target, true) }
-        act.stateProvider = { snapshot() }
+        act.stateProvider = { editorSnapshot() }
         act.screenTeardown = {
             pending?.cancelled = true
             history.cancelSnapshot()
@@ -185,7 +150,7 @@ class EditorScreen(val act: MainActivity, private val request: EditorRequest) {
 
     /** Self-heal: the text must be attached, visible, colored, and show
      *  the file's content (or the hint when it is truly empty). */
-    private fun ensureEditorAttached() {
+    internal fun ensureEditorAttached() {
         val row = area.editorRow
         if (row.parent == null) padded.addView(row, act.matchParent())
         if (!preview.isOn) padded.visibility = View.VISIBLE
@@ -225,113 +190,5 @@ class EditorScreen(val act: MainActivity, private val request: EditorRequest) {
         val next = Runnable { act.applySyntaxTint(edit, state.kind) }
         tintRunnable = next
         act.ui.postDelayed(next, 350)
-    }
-
-    private fun countsText(): String {
-        val t = edit.text.toString()
-        val lines = if (t.isEmpty()) 0 else t.count { it == '\n' } + 1
-        var words = 0
-        var inWord = false
-        for (c in t) {
-            val space = c.isWhitespace()
-            if (!space && !inWord) words++
-            inWord = !space
-        }
-        return "$lines ${Strings["lines"]} · $words ${Strings["words"]} · ${t.length} ${Strings["chars"]}"
-    }
-
-    private fun subtitle(): String = "${doc.result.kind.label} · " +
-        EncodingChoice.label(EncodingChoice.fromDetected(state.charset, state.bom)) +
-        if (doc.result.via == "magic" || doc.result.via == "zip")
-            " · ${Strings["detected"]}" else ""
-
-    private fun showMenu() {
-        state.dirty = tracker.isDirtyExact(edit.text)
-        updateStatus()
-        val items = mutableListOf(
-            MenuItem(subtitle(), "file", header = true) {
-                act.showDialog(state.name, subtitle() + "\n" + countsText(),
-                    Strings["ok"], {}, null)
-            },
-            MenuItem(Strings["save"], "save", dirty = state.dirty) { save.save() },
-            MenuItem(Strings["saveAs"], "file") { save.doSaveAs() },
-            MenuItem(Strings["share"], "share") { share() })
-        if (preview.isWebPage) items += MenuItem(Strings["darkReader"], "moon",
-            checked = preview.darkReader) { preview.toggleDarkReader() }
-        items += MenuItem(Strings["wrap"], "wrap", checked = state.wrap) {
-            state.wrap = !state.wrap
-            area.applyWrap()
-            ensureEditorAttached()
-        }
-        items += MenuItem(Strings["lineNumbers"], "text", checked = act.lineNumbers) {
-            act.lineNumbers = !act.lineNumbers
-            area.showLineNumbers(act.lineNumbers)
-        }
-        act.showMenu(moreButton, items)
-    }
-
-    private fun share() {
-        if (streamBlocked()) return
-        val saved = state.uri
-        if (saved != null && !state.dirty && !doc.streamIncomplete)
-            act.shareUri(saved, state.name, state.kind)
-        else act.shareText(edit.text.toString(), state.name)
-    }
-
-    private fun leave() = confirmLeave { act.hideKeyboard(); act.showHome() }
-
-    private fun confirmLeave(action: () -> Unit) {
-        // Exact compare: a pure reorder must warn.
-        state.dirty = tracker.isDirtyExact(edit.text)
-        if (!state.dirty) {
-            pending?.cancelled = true
-            action(); return
-        }
-        // Stream cancels ONLY on confirm, never before the dialog:
-        // cancelling the dialog keeps loading + edits intact.
-        act.showDialog(Strings["discardTitle"], Strings["discardBody"],
-            Strings["discard"], {
-                pending?.cancelled = true
-                action()
-            }, danger = true)
-    }
-
-    private fun snapshot(): Bundle {
-        // Never snapshot leaked chrome as a dirty buffer: a restored
-        // "0%" would re-poison the next editor.
-        val leakedNow = doc.hasLeakedChrome(edit.text ?: "")
-        val dirtyNow = tracker.isDirtyExact(edit.text) && !leakedNow
-        val len = if (leakedNow) 0 else edit.text.length
-        // Never snapshot a streamed prefix as the draft: restoring
-        // it would truncate the file. Reopen by URI instead, with
-        // an honest lost-changes flag when edits exist.
-        val canSnapshot = StreamPolicy.canSnapshotText(pending != null,
-            doc.streamFlushedComplete, doc.streamIncomplete)
-        val whole = act.snapshotFullText
-        if (whole && canSnapshot) {
-            history.flushSnapshot()
-            act.carriedHistory = state.undoStack.toList() to state.redoStack.toList()
-        }
-        return Bundle().apply {
-            putString("screen", "editor")
-            state.uri?.let { putString("uri", it.toString()) }
-            putString("name", state.name)
-            putString("kind", state.kind.name)
-            putString("charset", state.charset)
-            putBoolean("bom", state.bom)
-            putBoolean("binary", doc.copyOnlyReason == "binary")
-            putBoolean("dirty", dirtyNow)
-            putInt("cursor", edit.selectionStart.coerceAtLeast(0))
-            putBoolean("preview", preview.isOn)
-            putBoolean("brandNew", isBrandNew)
-            putBoolean("userEdited", doc.userEdited)
-            putBoolean("lossy", doc.lossy && state.uri == doc.uri)
-            if (!leakedNow && canSnapshot && (whole ||
-                    RestorePolicy.includeText(dirtyNow, len, state.uri != null)))
-                putString("text", edit.text.toString())
-            putBoolean("lostChanges",
-                (!whole && RestorePolicy.lostChanges(dirtyNow, len)) ||
-                    (!canSnapshot && dirtyNow))
-        }
     }
 }

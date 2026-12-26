@@ -14,23 +14,12 @@ import android.net.Uri
  *   temp-file replace generally, so verify is the safety net.)
  */
 class EditorSave(private val screen: EditorScreen) {
-    private class Job(val target: Uri, val isNew: Boolean, val force: Boolean,
-                      val charsetOverride: String?)
-    private class Written(val size: Long, val modified: Long, val name: String?)
-    private sealed class Outcome {
-        class Saved(val file: Written) : Outcome()
-        object ChangedOutside : Outcome()
-        object Unmappable : Outcome()
-        object NotVerified : Outcome()
-        class Failed(val message: String?) : Outcome()
-    }
-
     private val act = screen.act
     private val doc = screen.doc
     private val state = doc.state
     private val edit = screen.area.edit
     private val saveGate = SaveGate()
-    private var queued: Job? = null
+    private var queued: EditorSaveJob? = null
     private var watchdog: Runnable? = null
     private var completions = 0
     @Volatile private var knownSize = -1L
@@ -83,7 +72,7 @@ class EditorSave(private val screen: EditorScreen) {
                 else "stillLoading"])
             return
         }
-        val job = Job(target, isNew, force, charsetOverride)
+        val job = EditorSaveJob(target, isNew, force, charsetOverride)
         if (saveGate.request() == SaveGate.Decision.QUEUED) {
             queued = job
             act.toast(Strings["stillSaving"])
@@ -105,7 +94,7 @@ class EditorSave(private val screen: EditorScreen) {
                 // Generation checked at write start: superseded before
                 // starting = skipped entirely (null, UI ignores stale).
                 val outcome = WriteSerializer.run(target.toString(),
-                    { saveGate.isCurrent(token) }) { write(job, snapshot, charset, bom) }
+                    { saveGate.isCurrent(token) }) { act.writeEditorFile(job, snapshot, charset, bom, knownSize, knownMtime) }
                 act.ui.post {
                     // Abandoned (timed out) save finishing late: it must
                     // not mark saved, show dialogs, or release the slot
@@ -142,59 +131,7 @@ class EditorSave(private val screen: EditorScreen) {
 
     private fun stopWatchdog() { watchdog?.let { act.ui.removeCallbacks(it) } }
 
-    /** The write itself, off the UI thread. */
-    private fun write(job: Job, snapshot: String, charset: String, bom: Boolean): Outcome {
-        val target = job.target
-        return try {
-            if (!job.isNew && !job.force) {
-                val (size, modified) = act.fileMeta(target)
-                if (ExternalChange.changed(knownSize, knownMtime, size, modified))
-                    return Outcome.ChangedOutside
-            }
-            val data = StrictEncode.encode(snapshot, charset, bom)
-            val out = act.contentResolver.openOutputStream(target, "wt")
-                ?: throw IllegalStateException("No output stream")
-            out.use { stream ->
-                var off = 0
-                while (off < data.size) {
-                    val n = minOf(64 * 1024, data.size - off)
-                    stream.write(data, off, n)
-                    off += n
-                }
-                stream.flush()
-            }
-            // Verify by CONTENT read-back, not provider SIZE: a just-
-            // created SAF document often reports 0/stale size, a
-            // false failure. Retries let the provider settle; matching
-            // bytes always pass.
-            var modified = 0L
-            val verdict = WriteVerify.verifyWithRetries(data.size.toLong(),
-                sleep = { Thread.sleep(it) }) {
-                val (reported, m) = act.fileMeta(target)
-                modified = m
-                reported to readBack(target, data)
-            }
-            if (verdict == WriteVerify.Result.MISMATCH) Outcome.NotVerified
-            // True size is what we wrote+verified, even if the
-            // provider still reports a stale SIZE.
-            else Outcome.Saved(Written(data.size.toLong(), modified,
-                if (job.isNew) act.displayName(target) else null))
-        } catch (e: StrictEncode.UnmappableException) {
-            Outcome.Unmappable
-        } catch (e: Exception) {
-            Outcome.Failed(e.message)
-        } catch (e: OutOfMemoryError) {
-            Outcome.Failed("Out of memory")
-        }
-    }
-
-    private fun readBack(target: Uri, data: ByteArray): WriteVerify.ReadBack = try {
-        act.contentResolver.openInputStream(target)?.use {
-            WriteVerify.compareStream(data, it)
-        } ?: WriteVerify.ReadBack.UNAVAILABLE
-    } catch (e: Exception) { WriteVerify.ReadBack.UNAVAILABLE }
-
-    private fun finished(job: Job, outcome: Outcome, snapshot: String,
+    private fun finished(job: EditorSaveJob, outcome: EditorWriteOutcome, snapshot: String,
                          charset: String, bom: Boolean, screenAtSave: Int) {
         stopWatchdog()
         // finish() RELEASES the slot: the queued save started
@@ -202,7 +139,7 @@ class EditorSave(private val screen: EditorScreen) {
         val runQueued = saveGate.finish()
         val waiting = queued; queued = null
         when (outcome) {
-            is Outcome.Saved -> {
+            is EditorWriteOutcome.Saved -> {
                 saved(job, outcome.file, snapshot, screenAtSave)
                 // Queued save: write the LATEST text to ITS target.
                 if (runQueued && waiting != null) saveTo(waiting.target, waiting.isNew,
@@ -210,29 +147,29 @@ class EditorSave(private val screen: EditorScreen) {
             }
             // Not saved: the queue is DROPPED and the gate released, so
             // the dialog's choices proceed instead of blocking.
-            Outcome.ChangedOutside -> act.showDialog(
+            EditorWriteOutcome.ChangedOutside -> act.showDialog(
                 Strings["externalTitle"], Strings["externalBody"],
                 Strings["overwrite"], {
                     saveTo(job.target, job.isNew, force = true,
                         charsetOverride = job.charsetOverride)
                 }, secondaryLabel = Strings["saveCopy"],
                 secondaryAction = { doSaveAs() })
-            Outcome.Unmappable -> act.showDialog(Strings["saveFailed"],
+            EditorWriteOutcome.Unmappable -> act.showDialog(Strings["saveFailed"],
                 Strings["encodeBody"] + "\n\n" +
                     EncodingChoice.label(EncodingChoice.fromDetected(charset, bom)),
                 Strings["saveCopy"], { saveCopy(charset = "UTF-8") })
-            Outcome.NotVerified -> offerRetry(job, Strings["saveVerifyBody"])
-            is Outcome.Failed -> offerRetry(job, Strings["saveFailedBody"] +
+            EditorWriteOutcome.NotVerified -> offerRetry(job, Strings["saveVerifyBody"])
+            is EditorWriteOutcome.Failed -> offerRetry(job, Strings["saveFailedBody"] +
                 (outcome.message?.let { "\n\n$it" } ?: ""))
         }
     }
 
-    private fun offerRetry(job: Job, body: String) = act.showDialog(
+    private fun offerRetry(job: EditorSaveJob, body: String) = act.showDialog(
         Strings["saveFailed"], body, Strings["retry"], {
             saveTo(job.target, job.isNew, job.force, job.charsetOverride)
         }, secondaryLabel = Strings["saveCopy"], secondaryAction = { doSaveAs() })
 
-    private fun saved(job: Job, file: Written, snapshot: String, screenAtSave: Int) {
+    private fun saved(job: EditorSaveJob, file: EditorWritten, snapshot: String, screenAtSave: Int) {
         completions++
         doc.savedTo(job.target, snapshot, job.charsetOverride)
         if (file.name != null) state.name = file.name

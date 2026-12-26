@@ -13,7 +13,7 @@ LOGIC=(crash/Crash crash/SupportLinks
        editor/HtmlSafe editor/HtmlElements editor/Markdown editor/MarkdownInline
        files/Chunked files/Detect files/CharsetSniff files/FileMagic files/FileMime files/EditorGuard files/DocumentLayoutPolicy
        files/PlaceholderGuard files/EncodingChoice files/UriPolicy files/TextSample
-       files/Fingerprint files/DirtyTracker files/SaveGate files/WriteVerify
+       files/Fingerprint files/FingerprintChunks files/DirtyTracker files/SaveGate files/WriteVerify
        files/DocumentEncoding files/DocumentLimits
        office/Office office/OfficeArchive office/OfficeXml office/OfficeLogic
        office/ReadWord office/ReadWorkbook office/ReadSlides office/ReadOpenDocument

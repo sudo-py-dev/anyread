@@ -5,7 +5,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
-import kotlin.math.abs
 
 /** Plain <-> Preview (Markdown) / View (HTML, SVG). Switching keeps the
  *  place, and shows at once what has not changed since last time. */
@@ -30,8 +29,7 @@ class EditorPreview(private val screen: EditorScreen) {
     private var cachedTruncated = false
     /** What the page on screen was made from; null when nothing is. */
     private var rendered: Triple<Int, Float, Boolean>? = null
-    /** Preview position right after switching, to see if it was moved. */
-    private var arrivedAt = -1
+    private val position = PreviewPosition(act, screen.area.edit)
     private val toggle: Segmented? = if (available) Segmented(act, listOf(Strings["plain"],
         Strings[if (kind == Detect.Kind.MARKDOWN) "preview" else "view"]), 0) {
         pick -> setMode(pick == 1) } else null
@@ -77,13 +75,13 @@ class EditorPreview(private val screen: EditorScreen) {
         toggle?.select(if (on) 1 else 0)
         if (on) {
             if (!searching) act.hideKeyboard()
-            arrivedAt = -1
+            position.reset()
             host.alpha = 0f // until there is something to show
             if (rendered == key()) arrived() else render()
         } else {
             generation++
             blockedNote.visibility = View.GONE
-            followToPlain()
+            position.followToPlain(markdown?.scroll)
             act.fadeIn(screen.padded)
         }
         screen.find.modeChanged()
@@ -100,44 +98,9 @@ class EditorPreview(private val screen: EditorScreen) {
 
     private fun key() = Triple(screen.doc.version, zoom, darkReader)
 
-    /** The page is there: go to the place read in the text, then show. */
     private fun arrived() {
         if (host.alpha == 0f) act.fadeIn(host)
-        val scroll = markdown?.scroll ?: return
-        if (arrivedAt >= 0 || cachedTruncated) return
-        arrivedAt = 0
-        val part = textPart()
-        scroll.post {
-            if (!isOn) return@post
-            scroll.scrollTo(0, (part * previewRange()).toInt())
-            arrivedAt = scroll.scrollY
-        }
-    }
-
-    /** 0..1 of the way through the text. */
-    private fun textPart(): Float {
-        val most = textRange()
-        return if (most <= 0) 0f else (screen.area.edit.scrollY.toFloat() / most).coerceIn(0f, 1f)
-    }
-
-    private fun textRange(): Int = screen.area.edit.let { edit ->
-        (edit.layout?.height ?: 0) - (edit.height - edit.totalPaddingTop - edit.totalPaddingBottom) }
-
-    private fun previewPart(): Float {
-        val scroll = markdown?.scroll ?: return 0f
-        val range = previewRange()
-        return if (range == 0) 0f else (scroll.scrollY.toFloat() / range).coerceIn(0f, 1f)
-    }
-
-    private fun previewRange(): Int = markdown?.scroll?.let {
-        maxOf(0, (it.getChildAt(0)?.height ?: 0) - it.height + it.paddingTop + it.paddingBottom) } ?: 0
-
-    /** Back to the text: exactly where it was, unless the preview was read on. */
-    private fun followToPlain() {
-        val scroll = markdown?.scroll ?: return
-        if (arrivedAt < 0 || abs(scroll.scrollY - arrivedAt) < act.dp(Tokens.Space.section)) return
-        val part = previewPart()
-        screen.area.edit.post { screen.area.edit.scrollTo(0, (part * maxOf(0, textRange())).toInt()) }
+        position.arrive(markdown?.scroll, cachedTruncated) { isOn }
     }
 
     private fun render() {
@@ -169,14 +132,7 @@ class EditorPreview(private val screen: EditorScreen) {
     private fun showBlocks(blocks: List<Markdown.Block>, truncated: Boolean) {
         val view = markdown ?: MdPreview(act).also { markdown = it }
         show(view.scroll)
-        // Zooming keeps the place that is being read.
-        val part = if (arrivedAt >= 0) previewPart() else 0f
-        view.renderBlocks(blocks, zoom, truncated)
-        if (part > 0f) view.scroll.post {
-            val still = abs(view.scroll.scrollY - arrivedAt) < act.dp(Tokens.Space.section)
-            view.scroll.scrollTo(0, (part * previewRange()).toInt())
-            if (still) arrivedAt = view.scroll.scrollY
-        }
+        position.renderAtSamePlace(view.scroll) { view.renderBlocks(blocks, zoom, truncated) }
     }
 
     /** One WebView per editor, reused across renders and zooms. */
@@ -208,23 +164,8 @@ class EditorPreview(private val screen: EditorScreen) {
         host.addView(view, act.matchParent())
     }
 
-    /** Parse or sanitize off the UI thread; a newer render wins. */
-    private fun <T> inBackground(gen: Int, work: () -> T, done: (T) -> Unit) {
-        fun post(action: () -> Unit) = act.ui.post {
-            if (gen == generation && isOn) action()
-        }
-        fun tooLarge() = post {
-            act.showDialog(Strings["tooLarge"], Strings["tooLargeBody"],
-                Strings["ok"], {}, null)
-        }
-        act.io.execute {
-            try {
-                val value = work()
-                post { done(value) }
-            } catch (e: OutOfMemoryError) { tooLarge() }
-            catch (e: StackOverflowError) { tooLarge() }
-        }
-    }
+    private fun <T> inBackground(gen: Int, work: () -> T, done: (T) -> Unit) =
+        act.preparePreview({ gen == generation && isOn }, work, done)
 
     fun search(query: String) {
         markdown?.let { screen.find.showPreviewCount(it.search(query)) }
