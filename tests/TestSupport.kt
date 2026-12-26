@@ -37,8 +37,9 @@ private val MODULES = mapOf(
         "OptionGlyphs"),
     "Editor" to listOf("EditorDocument", "EditorArea", "EditorHistory", "EditorStream",
         "EditorFind", "EditorSave", "EditorPreview", "EditorTint", "Editor"),
-    "OfficeView" to listOf("OfficeView", "OfficeTables", "OfficeLogic", "SheetView", "SheetLayout"),
-    "PdfView" to listOf("PdfView", "PdfOpen", "PdfPages", "PdfEngine", "PdfFindBar", "PdfFind", "PdfPagesView",
+    "OfficeView" to listOf("OfficeView", "OfficeScreen", "DocBody", "OfficePieceRenderer", "SheetBody",
+        "OfficeTables", "OfficeLogic", "SheetView", "SheetLayout"),
+    "PdfView" to listOf("PdfView", "PdfControls", "PdfOpen", "PdfPages", "PdfEngine", "PdfFindBar", "PdfFind", "PdfPagesView",
         "PdfRenderQueue", "ScrollThumb", "PdfLayout", "PdfLogic"))
 
 fun moduleSource(module: String): String =
