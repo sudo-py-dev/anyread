@@ -4,6 +4,7 @@ import argparse
 import re
 import subprocess
 import time
+import traceback
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -19,6 +20,8 @@ LOOKS = {
     "large-text": (411, 891, "2.0", False, False),
     "small-hebrew-large": (320, 568, "2.0", True, True),
 }
+# The app deliberately isolates labels to keep filenames and text in the right order.
+BIDI_MARKS = str.maketrans("", "", "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
 
 
 def adb(*args):
@@ -63,11 +66,12 @@ class Tour:
 
     def label(self, value, scroll=False):
         try:
-            return self.find(
-                lambda n: value in (n.get("text"), n.get("content-desc"))
-                or n.get("content-desc", "").startswith(value + ", "),
-                scroll,
-            )
+            def matches(node):
+                label = node.get("text", "").translate(BIDI_MARKS).strip()
+                description = node.get("content-desc", "").translate(BIDI_MARKS).strip()
+                return value in (label, description) or description.startswith(value + ", ")
+
+            return self.find(matches, scroll)
         except AssertionError as error:
             raise AssertionError(f"Expected visible label: {value!r}") from error
 
@@ -157,12 +161,25 @@ if __name__ == "__main__":
     parser.add_argument("--look", choices=LOOKS, action="append")
     args = parser.parse_args()
     adb("install", "-r", str(args.apk))
+    error_looks = []
     try:
         for name in args.look or LOOKS:
-            capture(name, args.output)
-            print(f"Captured {name}", flush=True)
+            try:
+                capture(name, args.output)
+                print(f"Captured {name}", flush=True)
+            except Exception:
+                error_looks.append(name)
+                traceback.print_exc()
+                try:
+                    directory = args.output / name
+                    directory.mkdir(parents=True, exist_ok=True)
+                    (directory / "qa-failure.png").write_bytes(adb("exec-out", "screencap", "-p"))
+                except Exception:
+                    traceback.print_exc()
     finally:
         shell("wm", "size", "reset")
         shell("wm", "density", "reset")
         shell("settings", "put", "system", "font_scale", "1.0")
         shell("cmd", "uimode", "night", "no")
+    if error_looks:
+        raise SystemExit("Failed to capture: " + ", ".join(error_looks))
