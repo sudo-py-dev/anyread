@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- The runtime catalog resolves copy_* by key. LocalizationTests checks those keys. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
     <string name="app_name">AnyRead</string>
     <string name="copy_appearance">"Appearance"</string>
     <string name="copy_back">"Back"</string>
@@ -95,7 +96,7 @@
     <string name="copy_language">"Language"</string>
     <string name="copy_legacy_note">"%1$s is an older format, so only its text is shown. Convert to %2$s for the full layout."</string>
     <string name="copy_legal">"Legal"</string>
-    <string name="copy_legal_body">"## Privacy and offline\nAnyRead is fully offline and requests no permissions. It has no account, analytics, ads or network code. Your files never leave your device unless you share them or tap a GitHub link, which opens in your browser.\n\n## License\nAnyRead is open source under the MIT License.\nCopyright (c) 2026 sudo-py-dev\n\nPermission is granted, free of charge, to use, copy, modify, merge, publish, distribute, sublicense and sell copies of the software, provided the copyright and permission notices are included in all copies.\n\nThe software is provided \"as is\", without warranty of any kind. The authors are not liable for any claim or damages arising from its use."</string>
+    <string name="copy_legal_body">"## Privacy and offline\nAnyRead is fully offline and requests no permissions. It has no account, analytics, ads or network code. Your files never leave your device unless you share them or tap a GitHub link, which opens in your browser.\n\n## License\nAnyRead is open source under the MIT License.\nCopyright © 2026 sudo-py-dev\n\nPermission is granted, free of charge, to use, copy, modify, merge, publish, distribute, sublicense and sell copies of the software, provided the copyright and permission notices are included in all copies.\n\nThe software is provided \"as is\", without warranty of any kind. The authors are not liable for any claim or damages arising from its use."</string>
     <string name="copy_light">"Light"</string>
     <string name="copy_line_numbers">"Line numbers"</string>
     <string name="copy_lines">"lines"</string>

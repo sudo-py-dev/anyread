@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!-- The runtime catalog resolves copy_* by key. LocalizationTests checks those keys. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
     <string name="app_name">AnyRead</string>
     <string name="copy_appearance">"מראה"</string>
     <string name="copy_back">"חזרה"</string>
@@ -95,7 +96,7 @@
     <string name="copy_language">"שפה"</string>
     <string name="copy_legacy_note">"%1$s הוא פורמט ישן, ולכן מוצג רק הטקסט. לפריסה המלאה המירו ל-%2$s."</string>
     <string name="copy_legal">"משפטי"</string>
-    <string name="copy_legal_body">"## פרטיות ועבודה לא מקוונת\nAnyRead עובד לגמרי לא מקוון ולא מבקש שום הרשאות. אין חשבון, אנליטיקה, פרסומות או קוד רשת. הקבצים שלכם לא עוזבים את המכשיר אלא אם תשתפו אותם או תקישו על קישור GitHub, שנפתח בדפדפן.\n\n## רישיון\nAnyRead הוא קוד פתוח תחת רישיון MIT.\nCopyright (c) 2026 sudo-py-dev\n\nמותר להשתמש, להעתיק, לשנות, למזג, לפרסם, להפיץ, לתת רישיון משנה ולמכור עותקים של התוכנה, בתנאי שהודעות זכויות היוצרים והרישיון נכללות בכל העותקים.\n\nהתוכנה ניתנת \"כפי שהיא\", בלי אחריות מכל סוג. המחברים אינם אחראים לכל תביעה או נזק הנובעים מהשימוש בה."</string>
+    <string name="copy_legal_body">"## פרטיות ועבודה לא מקוונת\nAnyRead עובד לגמרי לא מקוון ולא מבקש שום הרשאות. אין חשבון, אנליטיקה, פרסומות או קוד רשת. הקבצים שלכם לא עוזבים את המכשיר אלא אם תשתפו אותם או תקישו על קישור GitHub, שנפתח בדפדפן.\n\n## רישיון\nAnyRead הוא קוד פתוח תחת רישיון MIT.\nCopyright © 2026 sudo-py-dev\n\nמותר להשתמש, להעתיק, לשנות, למזג, לפרסם, להפיץ, לתת רישיון משנה ולמכור עותקים של התוכנה, בתנאי שהודעות זכויות היוצרים והרישיון נכללות בכל העותקים.\n\nהתוכנה ניתנת \"כפי שהיא\", בלי אחריות מכל סוג. המחברים אינם אחראים לכל תביעה או נזק הנובעים מהשימוש בה."</string>
     <string name="copy_light">"בהיר"</string>
     <string name="copy_line_numbers">"מספרי שורות"</string>
     <string name="copy_lines">"שורות"</string>

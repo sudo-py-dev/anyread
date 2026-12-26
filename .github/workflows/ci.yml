@@ -34,10 +34,6 @@ jobs:
           chmod +x "$RUNNER_TEMP/ktlint"
           PATH="$JAVA_HOME/bin:$PATH" "$RUNNER_TEMP/ktlint" --relative 'src/**/*.kt' 'tests/**/*.kt'
 
-      - name: Android lint
-        run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/lint" --exitcode --quiet .
-
       - name: JVM tests
         run: ./test.sh
 
@@ -45,6 +41,10 @@ jobs:
       # this run only and thrown away, so the APK is never published.
       - name: Build the APK
         run: KEY_DIR="$RUNNER_TEMP/throwaway-key" ./build.sh
+
+      - name: Android lint
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/lint" --exitcode --quiet --classpath build/classes .
 
       - name: The APK declares no permissions
         run: |
