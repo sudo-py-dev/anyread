@@ -160,12 +160,7 @@ class MainActivity : Activity() {
 
     val typefaceCache = HashMap<Int, Typeface>()
 
-    // Reliable keyboard. Root causes it avoids: (1) SHOW_IMPLICIT is
-    // suppressible and was ignored before the window had focus; (2) top/bottom
-    // icon buttons were touch-focusable and stole initial focus from the
-    // editor, so the IME had no served view; (3) single post() raced layout.
-    // Now: requestFocusFromTouch, WindowInsetsController.show(ime) on API 30+,
-    // IMM fallback, and bounded retries until the window is focused.
+    // Retry a pending keyboard request after the window takes focus.
     var pendingKeyboardTarget: View? = null
     var keyboardGeneration = 0
 
@@ -174,10 +169,7 @@ class MainActivity : Activity() {
         if (hasFocus) pendingKeyboardTarget?.let { showKeyboard(it) }
     }
 
-    // Recents metadata cached in memory: cold-start home renders
-    // instantly, JSON parsed once, invalidated only on mutation.
-    // (Bounded at 30 small entries; parsing off-UI would flash the
-    // empty state for returning users, so it stays synchronous.)
+    // Parsed once, invalidated on mutation. At most 30 items.
     var recentsCache: List<Recent>? = null
 
     var pendingRestoreNotice = false
@@ -201,5 +193,4 @@ class MainActivity : Activity() {
         if (currentScreen != "home") { showHome(); return }
         super.onBackPressed()
     }
-
 }

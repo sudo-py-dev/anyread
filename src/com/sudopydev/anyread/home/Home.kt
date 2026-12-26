@@ -1,89 +1,26 @@
 package com.sudopydev.anyread
 
 import android.net.Uri
-import android.provider.OpenableColumns
+import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.ViewGroup
-import android.widget.FrameLayout
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.text.InputType
-import android.view.inputmethod.EditorInfo
 import java.text.DateFormat
 import java.util.Date
-import kotlin.math.abs
-
-/** One distinct icon per file type (FileIcons, unit-tested). */
-fun MainActivity.kindIcon(kind: Detect.Kind): String = FileIcons.iconFor(kind)
 
 fun MainActivity.showHome() {
     val myHomeGeneration = ++homeGeneration
     onBackAction = null
     hideKeyboard()
 
-    // M3: New text lives once, as the labeled tonal button below;
-    // the top bar keeps one tonal icon button (settings). No
-    // duplicated action, no ambiguous pencil icon.
-    val homeBar = makeTopBarCustom(
-        Strings["app"],
-        null,
-        iconButton("settings", Strings["settings"]) { showSettings() }
-    )
+    val homeBar = mainHomeBar()
+    val plus = mainHomeAddButton()
+    if (recents().isEmpty()) { showEmptyHome(homeBar, plus); return }
 
-    // ONE action button: grey circle + (user example) opening a
-    // slide-up menu with Open file / New text (icon+label).
-    val plus = FrameLayout(this).apply {
-        background = circleBg() // identical to settings/top circles
-        m3Button(Strings["open"] + " / " + Strings["new"])
-        addView(IconView(this@showHome, "plus", pal.text),
-            FrameLayout.LayoutParams(dp(Tokens.Icon.pill), dp(Tokens.Icon.pill), Gravity.CENTER))
-        pressSpring()
-        setOnClickListener {
-            showMenu(it, listOf(
-                MenuItem(Strings["open"], "file") { pickFile() },
-                MenuItem(Strings["new"], "edit") { newTextFile() }
-            ))
-        }
-    }
-    fun bottomActions(vararg circles: View) = SurfaceBar(this, pal, 30f).apply {
-        plain()
-        for (circle in circles) addView(circle, FrameLayout.LayoutParams(
-            dp(Sizing.PILL_HEIGHT_DP.toFloat()), dp(Sizing.PILL_HEIGHT_DP.toFloat()), Gravity.CENTER))
-    }
-
-    if (recents().isEmpty()) {
-        // Empty state stays reference-clean: centered icon, title, grey
-        // body; actions in the same bottom bar as recents home.
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(Tokens.Space.hero), 0, dp(Tokens.Space.hero), 0)
-        }
-        col.addView(IconView(this, "book", pal.text),
-            LinearLayout.LayoutParams(dp(Tokens.Space.hero), dp(Tokens.Space.hero)))
-        col.addView(tv(Strings["emptyTitle"], Tokens.Type.headline, pal.text, bold = true,
-            gravity = Gravity.CENTER).apply { setPadding(0, dp(Tokens.Icon.top), 0, 0) })
-        col.addView(tv(Strings["emptyBody"], Tokens.Type.bodyPlus, pal.text2,
-            gravity = Gravity.CENTER).apply {
-            setPadding(0, dp(Tokens.Space.lg), 0, 0); setLineSpacing(dpF(Tokens.Space.fine), 1f)
-        })
-        val centered = FrameLayout(this).apply {
-            addView(col, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER))
-        }
-        setScreen("home", centered, homeBar, bottomActions(plus),
-            Gravity.BOTTOM or Gravity.END)
-        stateProvider = { android.os.Bundle().apply { putString("screen", "home") } }
-        return
-    }
-
-    // Recents as one grouped grey card: ONE bare file-type icon at
-    // start (no tile, no chevron), name + type/date, hairlines.
     val col = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(pageMargin(), dp(Tokens.Space.sm), pageMargin(), dp(Tokens.Space.xxxl))
@@ -99,8 +36,7 @@ fun MainActivity.showHome() {
     lateinit var removeRows: (Set<String>) -> Unit
     lateinit var selection: HomeSelection
     selection = HomeSelection(this, homeBar, plus, { shownRows.map { it.uri } }) { picked ->
-        // Files that arrived in the list meanwhile are not in "all".
-        val all = recents().all { it.uri in picked }
+            val all = recents().all { it.uri in picked }
         val label = Strings[if (all) "clearRecents" else "remove"]
         showDialog(when {
             all -> label
@@ -115,9 +51,7 @@ fun MainActivity.showHome() {
 
     val card = groupCard(clip = true)
 
-    // Rows render in batches: first batch instant, more appended as
-    // the user scrolls near the bottom. One icon per row (by file
-    // type), no tile behind it, no chevron, shared date format.
+    // Build rows in batches as the user scrolls.
     val dateFormat = DateFormat.getDateInstance(DateFormat.MEDIUM)
     var renderedRows = 0
     var filterText = ""
@@ -263,67 +197,8 @@ fun MainActivity.showHome() {
         if (child != null && renderedRows < shownRows.size &&
             scrollY + sv.height >= child.height - dp(Tokens.Space.hero)) appendBatch()
     }
-    setScreen("home", homeScroll, selection.top, bottomActions(plus, selection.action),
+    setScreen("home", homeScroll, selection.top, homeBottomActions(plus, selection.action),
         Gravity.BOTTOM or Gravity.END)
     stateProvider = { android.os.Bundle().apply { putString("screen", "home") } }
     checkStale()
-}
-
-/** Is the file behind a recent entry certainly gone? Metadata only:
- *  opening it would make a cloud provider download every recent file.
- *  A provider that can't answer is not evidence. IO thread only. */
-fun MainActivity.isGone(uri: Uri): Boolean = try {
-    if (uri.scheme == "file") !java.io.File(uri.path ?: "").exists()
-    else contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME),
-        null, null, null)?.use { it.count == 0 } ?: true
-} catch (e: UnsupportedOperationException) { false }
-catch (e: Exception) { true } // no permission, or the document is gone
-
-/** Horizontal swipe on a list row. Tracks the finger on screen (the row
- *  moves with it), takes over from scrolling and long-press only once
- *  clearly sideways, and removes on release, never on a cancel. */
-private fun MainActivity.swipeToRemove(row: View, allowed: () -> Boolean, onRemove: () -> Unit) {
-    val slop = ViewConfiguration.get(this).scaledTouchSlop
-    var downX = 0f; var downY = 0f; var swiping = false
-    fun settle(v: View) {
-        v.animate().translationX(0f).alpha(1f)
-            .setDuration(Tokens.Motion.swipeReturnMs).start()
-    }
-    row.setOnTouchListener { v, e ->
-        val dx = e.rawX - downX
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = e.rawX; downY = e.rawY; swiping = false
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (!swiping && allowed() && abs(dx) > 2 * slop &&
-                    abs(dx) > 2 * abs(e.rawY - downY)) {
-                    swiping = true
-                    v.parent?.requestDisallowInterceptTouchEvent(true)
-                    // Ends the press: no click, no long-press menu.
-                    val cancel = MotionEvent.obtain(e)
-                    cancel.action = MotionEvent.ACTION_CANCEL
-                    v.onTouchEvent(cancel)
-                    cancel.recycle()
-                }
-                if (swiping) {
-                    v.translationX = dx
-                    v.alpha = 1f - (abs(dx) / dp(Tokens.Motion.swipeFadeDp)).coerceIn(0f, 0.6f)
-                }
-            }
-            MotionEvent.ACTION_UP -> if (swiping) {
-                if (abs(dx) > dp(Tokens.Motion.swipeRemoveDp)) onRemove() else settle(v)
-            }
-            MotionEvent.ACTION_CANCEL -> if (swiping) settle(v)
-        }
-        swiping
-    }
-}
-
-fun MainActivity.newTextFile() {
-    // New files use the Settings encoding choice.
-    showEditor(null, Strings["untitled"],
-        Detect.Result(Detect.Kind.TEXT,
-            EncodingChoice.charsetName(encodingMode),
-            EncodingChoice.bom(encodingMode), "new"), ByteArray(0))
 }

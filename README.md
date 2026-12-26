@@ -73,9 +73,7 @@ document leaves is when you tap Share yourself.
 ### Design
 
 - Clean, quiet, reference-matched UI: flat black/grey (or white) surfaces,
-  one filled primary action per screen, floating surface control pills with
-  backdrop blur on API 31+ (translucent fallback below), specular rim,
-  press flex/spring.
+  floating surface controls, and feedback when you press a button.
 - Every color, spacing, radius, type size, and motion value comes from a
   single design-token source; the palette was sampled programmatically from
   reference screenshots rather than eyeballed.
@@ -111,8 +109,9 @@ to do it.
 - **Fully offline.** There is no network code path to audit: no `INTERNET`
   permission means the OS would block it anyway.
 - No accounts, no analytics, no ads, no tracking.
-- Recents and settings live in app-private storage. A document leaves the
-  device only through the system share sheet, when you tap Share.
+- Recents, settings, and crash recovery stay in app-private storage. Cloud
+  backup and device transfer exclude app data. A document leaves the device
+  only through the system share sheet, when you tap Share.
 
 ## Building
 
@@ -143,7 +142,10 @@ and `kotlinc`:
 ./test.sh
 ```
 
-CI runs the same tests and builds the APK on every pull request.
+GitHub CI checks Kotlin style, Android lint, the JVM tests and APK build.
+It also captures actual app screens on Android emulators in eight
+configurations. Download the `screens-*` artifacts from a CI run to
+inspect them. The run does not publish an APK.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is organized and
 [docs/decisions/](docs/decisions/) for the reasoning behind the major
@@ -151,8 +153,9 @@ choices.
 
 ## Known limits
 
-AnyRead is under active development. It is tested on a real phone and with
-automated tests that run on every change. What to know before you rely on it:
+AnyRead is under active development. Automated checks run on pull requests.
+If you find a device-specific issue, include your Android version when
+reporting it. What to know before you rely on it:
 
 - Legacy DOC/XLS/PPT support is text extraction only; layout, images, and
   some content will be missing.

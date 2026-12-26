@@ -64,6 +64,7 @@ object Tokens {
         const val sheet = 24f
         const val segmentedCell = 24f
         const val pill = 28f
+        const val homeAction = 30f
         const val dialog = 28f
     }
 

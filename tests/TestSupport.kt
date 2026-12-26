@@ -12,6 +12,10 @@ private val SOURCES: Map<String, java.io.File> =
 fun allSources(): Collection<java.io.File> = SOURCES.values
 
 private val SPLIT_SOURCES = mapOf(
+    "Home" to listOf("Home", "HomeChrome", "RecentAccess"),
+    "GroupedList" to listOf("GroupedList", "ChoiceCard"),
+    "EditorArea" to listOf("EditorArea", "EditorAreaLayout"),
+    "Preview" to listOf("Preview", "WebPreview"),
     "Components" to listOf("Components", "ViewButtons", "SearchControls", "ScreenChrome"),
     "Overlays" to listOf("OverlayHost", "Menus", "Dialogs"),
     "FileOpener" to listOf("OpenFileMetadata", "ReadFileContent", "FileOpener"),

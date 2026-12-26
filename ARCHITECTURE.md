@@ -29,7 +29,7 @@ All sources live in `src/com/sudopydev/anyread/`, one folder per area:
 
 | File | Role |
 |---|---|
-| `Home.kt`, `HomeSelection.kt` | Home screen: recents, search, open/new; picking several recents to remove. |
+| `Home.kt`, `HomeChrome.kt`, `HomeSelection.kt`, `RecentAccess.kt` | Home screen: recents, search, open/new; picking several recents to remove. |
 | `Settings.kt`, `SettingsPickers.kt`, `SupportPages.kt` | Settings, its choice pages, and the in-app support pages. |
 
 ### `editor/`: Text editor, Markdown and HTML preview
@@ -38,10 +38,10 @@ All sources live in `src/com/sudopydev/anyread/`, one folder per area:
 |---|---|
 | `Editor.kt` | The editor screen: layout, menu, leaving, snapshot. Connects the parts below. |
 | `EditorDocument.kt` | What is open, without views: decoding, encoding, dirty state, what may be saved over. |
-| `EditorArea.kt`, `TextMarker.kt` | Text view, line-number gutter, wrap, content direction; the cursor and selection markers. |
+| `EditorArea.kt`, `EditorAreaLayout.kt`, `TextMarker.kt` | Text view, line-number gutter, wrap, content direction; the cursor and selection markers. |
 | `EditorHistory.kt`, `EditorStream.kt` | Change tracking and undo/redo; appending the parts of a big file. |
 | `EditorSave.kt`, `EditorFind.kt`, `EditorPreview.kt`, `EditorTint.kt` | Guarded saving, find, plain/preview switching, syntax tint. |
-| `Preview.kt` | Markdown preview and the hardened WebView for HTML/SVG. |
+| `Preview.kt`, `WebPreview.kt` | Markdown preview and the hardened WebView for HTML/SVG. |
 | `Markdown.kt` | Markdown parser/renderer model (blocks and inline runs). Pure logic, linear-time inline parsing. |
 | `HtmlSafe.kt` | HTML sanitizer: strips scripts, handlers, `javascript:` URLs, iframes/objects/forms, meta-refresh; injects CSP. Pure logic. |
 
@@ -66,7 +66,7 @@ All sources live in `src/com/sudopydev/anyread/`, one folder per area:
 | `SheetView.kt`, `SheetNodes.kt` | A sheet drawn as a grid: headings that stay, frozen panes, touch, keys, and cells for TalkBack. |
 | `SheetLayout.kt`, `SheetLook.kt`, `SheetFormat.kt` | Cell sizes and positions; alignment, bold, merges and panes; Excel number and date formats. Pure logic. |
 | `OfficeLogic.kt` | How a document is cut into lazily shown pieces, searched, and measured. Pure logic. |
-| `Office.kt` | Native parsers for DOCX/XLSX/PPTX/ODT/ODS/ODP/RTF and best-effort legacy DOC/XLS/PPT text extraction. Pure logic, JVM-tested. |
+| `Office.kt`, `OfficeArchive.kt`, `OfficeXml.kt`, `Read*.kt` | Read-only parsers for DOCX/XLSX/PPTX/ODT/ODS/ODP/RTF and best-effort legacy DOC/XLS/PPT text extraction. Pure logic, JVM-tested. |
 
 ### `files/`: Detection, loading and save rules shared by the screens
 
@@ -75,7 +75,7 @@ All sources live in `src/com/sudopydev/anyread/`, one folder per area:
 | `Detect.kt` | File-type and charset detection: metadata, magic bytes, ZIP subtype, BOM/charset sniffing (UTF-8/16/32, windows-1255). Pure logic. |
 | `TextSample.kt` | Bounded text-versus-binary checks, including decoded UTF-16 and UTF-32 samples. Pure logic. |
 | `Chunked.kt` | Chunked/streaming load policy for large text files (parts, caps, coalesced appends). |
-| `Detect.kt`, `TextSample.kt`, `PlaceholderGuard.kt`, `UriPolicy.kt` | Guards: document detection, placeholder/autofill protection and incoming URI checks. |
+| `PlaceholderGuard.kt`, `UriPolicy.kt` | Placeholder/autofill protection and incoming URI checks. |
 | `SaveGate.kt`, `DirtyTracker.kt`, `Fingerprint.kt`, `DocumentEncoding.kt`, `WriteVerify.kt`, `DocumentLimits.kt` | Save integrity, dirty tracking, encoding, read-back verification and document limits. |
 
 ### `ui/`: Shared UI parts, design tokens, strings
@@ -89,7 +89,7 @@ All sources live in `src/com/sudopydev/anyread/`, one folder per area:
 | `ScrollThumb.kt` | The drag handle for long content, shared by PDFs and sheets. |
 | `Surface.kt`, `Icons.kt`, `IconView.kt` | Surface primitives: floating bars, vector icons and press motion. |
 | `Tokens.kt` and `Palette.kt` | Design tokens: colors, spacing, radius, type, icon/component sizes, alpha and motion. Grep tests ban raw hex/dp/durations elsewhere. |
-| `Strings.kt` | Localized strings (English/Hebrew) and UI-direction handling. |
+| `Strings.kt`, `AndroidStrings.kt` | Look up localized copy from `res/values/strings.xml` and `res/values-iw/strings.xml`. |
 
 ### `crash/`: Crash capture and reports
 
