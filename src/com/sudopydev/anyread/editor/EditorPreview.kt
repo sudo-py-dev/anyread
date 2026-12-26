@@ -123,8 +123,11 @@ class EditorPreview(private val screen: EditorScreen) {
     private fun textRange(): Int = screen.area.edit.let { edit ->
         (edit.layout?.height ?: 0) - (edit.height - edit.totalPaddingTop - edit.totalPaddingBottom) }
 
-    private fun previewPart(): Float = previewRange().let {
-        if (it == 0) 0f else (markdown!!.scroll.scrollY.toFloat() / it).coerceIn(0f, 1f) }
+    private fun previewPart(): Float {
+        val scroll = markdown?.scroll ?: return 0f
+        val range = previewRange()
+        return if (range == 0) 0f else (scroll.scrollY.toFloat() / range).coerceIn(0f, 1f)
+    }
 
     private fun previewRange(): Int = markdown?.scroll?.let {
         maxOf(0, (it.getChildAt(0)?.height ?: 0) - it.height + it.paddingTop + it.paddingBottom) } ?: 0

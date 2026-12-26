@@ -237,8 +237,9 @@ fun MainActivity.showHome() {
             var debounce: Runnable? = null
             addTextChangedListener(simpleWatcher {
                 debounce?.let { ui.removeCallbacks(it) }
-                debounce = Runnable { renderRows(text.toString().trim()) }
-                ui.postDelayed(debounce!!, 150)
+                val next = Runnable { renderRows(text.toString().trim()) }
+                debounce = next
+                ui.postDelayed(next, Tokens.Motion.recentsSearchDelayMs)
             })
             setOnEditorActionListener { _, actionId, _ ->
                 if (actionId == EditorInfo.IME_ACTION_SEARCH) { hideKeyboard(); true }

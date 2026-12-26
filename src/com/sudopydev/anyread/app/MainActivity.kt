@@ -121,8 +121,7 @@ class MainActivity : Activity() {
             prefs.getString("darkStyle", "grey")).also { cacheDarkStyle = it }
         set(v) { cacheDarkStyle = SettingsLogic.normalizeDarkStyle(v)
             prefs.edit().putString("darkStyle", cacheDarkStyle).apply() }
-    // Language: "system" | "en" | "he". Legacy installs have
-    // "en"/"he" or no value; no value = system, same as before.
+    // Language: "system" | "en" | "he". No saved choice means System.
     var langMode: String
         get() = cacheLang ?: SettingsLogic.normalizeLang(
             prefs.getString("lang", null)).also { cacheLang = it }

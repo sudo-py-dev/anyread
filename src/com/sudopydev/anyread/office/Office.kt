@@ -243,7 +243,7 @@ object Office {
             // Fallback: every worksheet part
             parts.keys.filter { it.startsWith("xl/worksheets/") && it.endsWith(".xml") }
                 .sorted().take(OfficeCaps.MAX_SHEETS).forEachIndexed { i, path ->
-                    sheets.add(parseSheet("Sheet ${i + 1}", parts[path]!!.toString(Charsets.UTF_8), shared, styles, date1904, cancelled))
+                    sheets.add(parseSheet("Sheet ${i + 1}", parts.getValue(path).toString(Charsets.UTF_8), shared, styles, date1904, cancelled))
                 }
         } else {
             for (tag in sheetTags.take(OfficeCaps.MAX_SHEETS)) {
@@ -370,7 +370,7 @@ object Office {
         if (slidePaths.isEmpty()) throw ParseException("Presentation has no readable slides")
         val slides = slidePaths.take(OfficeCaps.MAX_SLIDES).mapIndexed { i, path ->
             if (cancelled()) throw InterruptedException()
-            val xml = parts[path]!!.toString(Charsets.UTF_8)
+            val xml = parts.getValue(path).toString(Charsets.UTF_8)
             val paras = Regex("<(?:\\w+:)?p$OPEN_ATTRS>(.*?)</(?:\\w+:)?p>", RegexOption.DOT_MATCHES_ALL)
                 .findAll(xml).map { tagText(it.groupValues[1], "t").joinToString("") }
                 .filter { it.isNotBlank() }.take(500).toList()

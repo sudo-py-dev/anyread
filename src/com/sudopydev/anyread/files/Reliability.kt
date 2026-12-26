@@ -459,10 +459,6 @@ object DraftTransport {
     fun encode(text: String): ByteArray = text.toByteArray(Charsets.UTF_8)
     fun decode(bytes: ByteArray): String =
         String(bytes, Charsets.UTF_8).removePrefix("\uFEFF")
-    /** A stored draft tag is trusted only when it says UTF-8; legacy
-     *  drafts (no tag) were UTF-8 transport too. Never decode a
-     *  draft as the file's save encoding. */
-    fun decodeCharsetFor(tag: String?): String = TEXT_ENCODING
 }
 
 /** Post-write verification: SAF gives no atomic replace, so we write

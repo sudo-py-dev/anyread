@@ -103,7 +103,7 @@ object Icons {
     fun pathFor(name: String): Path {
         cache[name]?.let { return it }
         return synchronized(cache) {
-            cache.getOrPut(name) { parse(paths[name] ?: paths["file"]!!) }
+            cache.getOrPut(name) { parse(paths[name] ?: paths.getValue("file")) }
         }
     }
 

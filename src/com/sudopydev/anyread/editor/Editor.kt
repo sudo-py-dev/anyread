@@ -319,9 +319,6 @@ class EditorScreen(val act: MainActivity, private val request: EditorRequest) {
             putString("kind", state.kind.name)
             putString("charset", state.charset)
             putBoolean("bom", state.bom)
-            // Draft text is UTF-8 transport, tagged as such; charset
-            // above is only the encoding to SAVE the file in.
-            putString("textEncoding", DraftTransport.TEXT_ENCODING)
             putBoolean("binary", doc.copyOnlyReason == "binary")
             putBoolean("dirty", dirtyNow)
             putInt("cursor", edit.selectionStart.coerceAtLeast(0))

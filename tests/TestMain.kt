@@ -387,9 +387,9 @@ fun main() {
     eq(SettingsLogic.normalizeDarkStyle("black"), "black", "dark style black kept")
     eq(SettingsLogic.normalizeDarkStyle(null), "grey", "dark style default grey")
     eq(SettingsLogic.normalizeDarkStyle("bogus"), "grey", "dark style bogus = grey")
-    eq(SettingsLogic.normalizeLang(null), "system", "legacy no lang = system")
-    eq(SettingsLogic.normalizeLang("he"), "he", "legacy he kept")
-    eq(SettingsLogic.normalizeLang("en"), "en", "legacy en kept")
+    eq(SettingsLogic.normalizeLang(null), "system", "no saved language = system")
+    eq(SettingsLogic.normalizeLang("he"), "he", "Hebrew choice kept")
+    eq(SettingsLogic.normalizeLang("en"), "en", "English choice kept")
     check(SettingsLogic.isDark("dark", false), "forced dark")
     check(!SettingsLogic.isDark("light", true), "forced light")
     check(SettingsLogic.isDark("system", true), "system dark follows device")
@@ -1564,12 +1564,7 @@ fun main() {
     val draftText = "שלום hello 😀"
     eq(DraftTransport.decode(DraftTransport.encode(draftText)), draftText,
         "draft transport roundtrip hebrew+emoji")
-    eq(DraftTransport.decodeCharsetFor(null), "UTF-8",
-        "legacy draft decodes UTF-8")
-    eq(DraftTransport.decodeCharsetFor("windows-1255"), "UTF-8",
-        "draft never decoded as file encoding")
-    eq(DraftTransport.decodeCharsetFor("UTF-16LE"), "UTF-8",
-        "draft never decoded as UTF-16")
+    eq(DraftTransport.TEXT_ENCODING, "UTF-8", "draft transport never uses the file encoding")
     // ...and saving that text in the chosen encoding still works
     eq(String(StrictEncode.encode("שלום", "windows-1255", false),
         java.nio.charset.Charset.forName("windows-1255")), "שלום",
@@ -1624,11 +1619,9 @@ fun main() {
     check(editorSrc.contains("abandonStale()") &&
         editorSrc.contains("isCurrent(token)"),
         "save watchdog + stale completion guard")
-    check(editorSrc.contains("bytesCharset") &&
-        editorSrc.contains("putString(\"textEncoding\""),
-        "editor transport charset + draft tag")
+    check(editorSrc.contains("bytesCharset") && !editorSrc.contains("textEncoding"),
+        "editor transports drafts without a redundant charset tag")
     check(mainSrc.contains("DraftTransport.encode(text)") &&
-        mainSrc.contains("decodeCharsetFor") &&
         mainSrc.contains("bytesCharset = DraftTransport.TEXT_ENCODING"),
         "restore+shared text UTF-8 transport")
     check(mainSrc.contains("if (eof) null else pending"),

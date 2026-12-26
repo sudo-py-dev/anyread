@@ -554,8 +554,10 @@ class SheetView(private val act: MainActivity, private val sheet: Office.Sheet,
             KeyEvent.KEYCODE_MOVE_END -> {
                 go(if (event.isCtrlPressed) layout.rows - 1 else row, layout.columns - 1); true
             }
-            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER ->
-                (at != null && value(row, column).isNotBlank()).also { if (it) open(at!!) }
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
+                if (at == null || value(row, column).isBlank()) false
+                else { open(at); true }
+            }
             else -> false
         }
         return done || super.onKeyDown(code, event)

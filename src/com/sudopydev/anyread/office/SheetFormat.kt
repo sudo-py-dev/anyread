@@ -211,7 +211,7 @@ class SheetFormat(code: String) {
                     }
                 }
                 c in "0#?" || (c == '.' && i + 1 < code.length && code[i + 1] in "0#?") -> {
-                    val run = Regex("[0#?.,]+(?:[Ee][+-][0#?]+)?").find(code, i)!!.value
+                    val run = requireNotNull(Regex("[0#?.,]+(?:[Ee][+-][0#?]+)?").matchAt(code, i)).value
                     if (run.count { it == '.' } > 1 || code.getOrNull(i + run.length) == '/') understood = false
                     add(Part.Digits(run)); i += run.length
                 }

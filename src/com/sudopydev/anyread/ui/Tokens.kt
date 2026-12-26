@@ -168,6 +168,8 @@ object Tokens {
         const val thumbLingerMs = 1400L
         const val settleMs = 140L // still this long: sharpen what is shown
         const val spinnerDelayMs = 300L // faster loads show no spinner
+        const val recentsSearchDelayMs = 150L
+        const val officeSearchDelayMs = 200L
         const val slideUpDp = 28f
         const val slideDownDp = 36f
         const val screenSlideDp = 32f

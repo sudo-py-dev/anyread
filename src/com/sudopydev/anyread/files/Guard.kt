@@ -123,14 +123,12 @@ object GutterMath {
 
 /**
  * Appearance / language choices (reference settings screens).
- * Pure rules so persistence + migration are unit-tested:
+ * Pure rules for the saved settings:
  * - theme: "system" | "light" | "dark" (anything else = system)
  * - darkStyle: "grey" (#1E1E1E sampled bg, default) | "black"
  *   (true-black bg); applies whenever the effective theme is dark,
  *   including System-dark, and is remembered while in Light.
- * - lang: "system" | "en" | "he". Legacy installs stored only
- *   "en"/"he" or nothing; nothing now means System, which matches
- *   the old behavior (device locale decided).
+ * - lang: "system" | "en" | "he". With no choice, follow the device.
  */
 /**
  * UI direction rules. Labels follow the UI language, never
@@ -303,7 +301,7 @@ object EncodingChoice {
         "UTF-8", "UTF-8-BOM", "UTF-16LE", "UTF-16BE",
         "UTF-32LE", "UTF-32BE", "windows-1255", "ISO-8859-8",
         "windows-1252")
-    fun normalize(v: String?): String = if (v in ids) v!! else "UTF-8"
+    fun normalize(v: String?): String = v?.takeIf { it in ids } ?: "UTF-8"
     fun label(id: String): String = when (normalize(id)) {
         "UTF-8-BOM" -> "UTF-8 BOM"
         "UTF-16LE" -> "UTF-16 LE"

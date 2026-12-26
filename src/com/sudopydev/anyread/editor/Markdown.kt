@@ -64,7 +64,7 @@ object Markdown {
                 trimmed.isEmpty() -> { flushPara(); i++ }
                 headingRe.matches(trimmed) -> {
                     flushPara()
-                    val m = headingRe.find(trimmed)!!
+                    val m = requireNotNull(headingRe.matchEntire(trimmed))
                     blocks.add(Block.Heading(
                         m.groupValues[1].length,
                         parseInline(m.groupValues[2].trim().trimEnd('#').trim())))

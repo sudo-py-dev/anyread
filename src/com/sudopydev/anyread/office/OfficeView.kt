@@ -467,8 +467,9 @@ fun MainActivity.buildOfficeScreen(
     var searchDebounce: Runnable? = null
     findInput.addTextChangedListener(simpleWatcher {
         searchDebounce?.let { ui.removeCallbacks(it) }
-        searchDebounce = Runnable { runSearch() }
-        ui.postDelayed(searchDebounce!!, 200)
+        val next = Runnable { runSearch() }
+        searchDebounce = next
+        ui.postDelayed(next, Tokens.Motion.officeSearchDelayMs)
     })
     fun jumpHit(delta: Int) {
         if (hits.isNotEmpty()) showHit((hitIndex + delta + hits.size) % hits.size)
