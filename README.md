@@ -56,13 +56,14 @@ document leaves is when you tap Share yourself.
 
 ### Opening files
 
-- Registers for `VIEW`, `EDIT`, `SEND`, and `SEND_MULTIPLE` intents by MIME
-  type **and** by file extension, so it shows up in "Open with" for the
-  files it handles.
+- Use **Open** in AnyRead or **Open with → AnyRead** in a file manager to
+  read plain text with any extension (such as `.kt` and `.py`) or none
+  (such as `NOTICE` and `LICENSE`). If your file manager doesn't offer
+  AnyRead, use the in-app picker. Edit and Share keep their existing types.
 - **Real type detection**: metadata, magic bytes, ZIP subtype (DOCX vs
   XLSX vs ODT…), and charset sniffing decide how a file opens, not just its
-  name. A `.txt` that is really a PDF opens as a PDF; the detected type is
-  shown in the UI.
+  name. A `.txt` that is really a PDF opens as a PDF. Unsupported binary
+  files are not editable as text.
 - **Big files stream in parts** off the UI thread (64 MB cap) instead of
   freezing or running out of memory; saving is guarded until loading
   completes.

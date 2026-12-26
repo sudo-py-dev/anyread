@@ -11,7 +11,7 @@ command -v "$KOTLINC" >/dev/null || { echo "kotlinc not found (set KOTLINC)" >&2
 # Files free of Android APIs. A file added here must stay that way.
 LOGIC=(crash/Crash
        editor/HtmlSafe editor/Markdown
-       files/Chunked files/Detect files/Guard files/Reliability
+       files/Chunked files/Detect files/Guard files/Reliability files/TextSample
        office/Office office/OfficeLogic
        office/SheetFormat office/SheetLayout office/SheetLook
        pdf/PdfFind pdf/PdfLayout pdf/PdfLogic
