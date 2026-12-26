@@ -23,6 +23,21 @@ jobs:
 
       - uses: ./.github/actions/android-tools
 
+      - name: Kotlin style
+        env:
+          KTLINT_VERSION: 2.0.0
+          KTLINT_SHA256: 863fb449dff3d682a28eef9d00efec86e7da80228a413a11d235eda7472478e5
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ktlint" \
+            "https://github.com/ktlint/ktlint/releases/download/$KTLINT_VERSION/ktlint"
+          echo "$KTLINT_SHA256  $RUNNER_TEMP/ktlint" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/ktlint"
+          PATH="$JAVA_HOME/bin:$PATH" "$RUNNER_TEMP/ktlint" --relative 'src/**/*.kt' 'tests/**/*.kt'
+
+      - name: Android lint
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/lint" --exitcode --quiet .
+
       - name: JVM tests
         run: ./test.sh
 

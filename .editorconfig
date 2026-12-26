@@ -1,0 +1,21 @@
+root = true
+
+[*.{kt,kts}]
+charset = utf-8
+end_of_line = lf
+indent_size = 4
+indent_style = space
+insert_final_newline = true
+trim_trailing_whitespace = true
+ktlint_code_style = intellij_idea
+
+# The original JVM audit checks contain verbatim Kotlin snippets, so keep
+# wrapping and brace-style rules out of the initial formatter rollout.
+ktlint_standard = disabled
+ktlint_standard_final-newline = enabled
+ktlint_standard_import-ordering = enabled
+ktlint_standard_no-consecutive-blank-lines = enabled
+ktlint_standard_no-trailing-spaces = enabled
+ktlint_standard_no-trailing-spaces-before-comment = enabled
+ktlint_standard_no-unused-imports = enabled
+ktlint_standard_no-wildcard-imports = enabled

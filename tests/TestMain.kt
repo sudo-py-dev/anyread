@@ -172,7 +172,6 @@ fun main() {
     check(decoded.toByteArray(charset("windows-1255")).contentEquals(hebrew1255),
         "1255 round trip")
 
-
     // --- detection: HTML / SVG ---
     eq(Detect.detect("page.html", null, "<p>hi</p>".toByteArray()).kind, Detect.Kind.HTML, "ext html")
     eq(Detect.detect("page.htm", null, "hi".toByteArray()).kind, Detect.Kind.HTML, "ext htm")
@@ -270,7 +269,6 @@ fun main() {
     eq(Sizing.panelWidthDp(320, 380), 288, "panel small inset")
     eq(Sizing.panelWidthDp(800, 380), 380, "panel capped")
     check(Sizing.TOUCH_MIN_DP >= 48, "touch min 48")
-
 
     // --- blank-editor regression ---
     // Root cause was applyWrap() detaching editorRow on first open.
@@ -465,7 +463,6 @@ fun main() {
     check(EditorGuard.contrast(EditorGuard.text(false), 0xFFE8E8EA.toInt()) >= 3.0,
         "light icon on tonal circle contrast >= 3:1")
 
-
     // ---- one icon per file type, distinct by type ----
     val iconExpect = mapOf(
         Detect.Kind.TEXT to "text", Detect.Kind.MARKDOWN to "markdown",
@@ -576,7 +573,6 @@ fun main() {
     check(officeSrc.contains("OFFICE_BATCH"), "office blocks batched")
     check(pdfSrc.contains("PDF_CACHE_BYTES"), "pdf cache byte-bounded")
 
-
     // ---- save/search/menu/+ /icon fill ----
     check(!editorSrc.contains("saveCircle"), "no save circle in pill")
     check(editorSrc.contains("MenuItem(Strings[\"save\"]"), "save in overflow menu")
@@ -591,7 +587,6 @@ fun main() {
     check(mainSrc.contains("Tokens.Radius.menu"), "large rounded menu card")
     check(surfaceSrc.contains("Path.FillType.WINDING"), "icon fill winding (no fragments)")
     check(!surfaceSrc.contains("fillType = Path.FillType.EVEN_ODD"), "no even-odd fill")
-
 
     // ---- + at side, full RTL/LTR text ----
     check(UiDirection.startIsRight(true) && !UiDirection.startIsRight(false),
@@ -619,7 +614,6 @@ fun main() {
     check(editorSrc.contains("TEXT_DIRECTION_FIRST_STRONG") &&
         officeSrc.contains("TEXT_DIRECTION_FIRST_STRONG"),
         "content keeps own first-strong direction")
-
 
     check(SearchLayout.rows(412) == 1 && SearchLayout.rows(360) == 1,
         "search one line at phone width")
@@ -1157,7 +1151,6 @@ fun main() {
         "encoding choice persisted")
     check(stringResourceParity(), "HE/EN parity after encoding strings")
 
-
     // ---- save verify by content, stale provider SIZE ----
     // Screenshot repro: new Untitled "hello this is co" (16 bytes),
     // provider reports SIZE 0 right after SAF create+write.
@@ -1374,7 +1367,6 @@ fun main() {
     check(mainSrc.contains("Alpha safeguard"),
         "top bar alpha safeguard wired")
 
-
     // ---- crash guard discoverable (user: don't see it) ----
     eq(CrashReport.reportCount(""), 0, "crash count empty")
     eq(CrashReport.reportCount("  "), 0, "crash count blank")
@@ -1419,7 +1411,6 @@ fun main() {
         "real crash actions wired (no example report)")
     check(surfaceSrc.contains("\"shield\" to \"M12 1L3 5v6"),
         "shield icon material path")
-
 
     // ---- unclean shutdown + PDF native serialization ----
     val crumb = CrashReport.Breadcrumb("0.0.1", "pdf", "pdf render",
@@ -1626,7 +1617,6 @@ fun main() {
         "restore+shared text UTF-8 transport")
     check(mainSrc.contains("if (eof) null else pending"),
         "EOF first part passes no pending")
-
 
     // ---- no example report; timed-out write race;
     //      >4M reorder; Settings Support section ----

@@ -4,7 +4,6 @@ import android.text.InputType
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
-import android.widget.FrameLayout
 
 /** Search in the PDF on screen: the bar, and what its buttons do. */
 class PdfFindBar(private val act: MainActivity, private val view: PdfPagesView,
