@@ -75,11 +75,12 @@ class Tour:
         except AssertionError as error:
             raise AssertionError(f"Expected visible label: {value!r}") from error
 
-    def tap_node(self, node):
+    def tap_node(self, node, near_top=False):
         bounds = [int(number) for number in re.findall(r"\d+", node["bounds"])]
         left, top, right, bottom = bounds
         assert left < right and top < bottom
-        shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+        y = top + min(24, (bottom - top) // 2) if near_top else (top + bottom) // 2
+        shell("input", "tap", str((left + right) // 2), str(y))
 
     def tap(self, value, scroll=False):
         self.tap_node(self.label(value, scroll))
@@ -113,7 +114,10 @@ class Tour:
         self.tap(t["new"])
         area = self.find(lambda n: n.get("class") == "android.widget.EditText")
         self.picture("editor-empty")
-        self.tap_node(area)
+        if area.get("focused") != "true":
+            # The keyboard can appear after the empty-state sample. Tap the first
+            # line, not the middle of the full-height editor node behind the IME.
+            self.tap_node(area, near_top=True)
         self.find(lambda n: n.get("class") == "android.widget.EditText" and n.get("focused") == "true")
         self.picture("editor-keyboard")
         sample = "AnyRead" if self.width > self.height else "AnyRead stays offline."
