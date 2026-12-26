@@ -73,6 +73,7 @@ All sources live in `src/com/sudopydev/anyread/`, one folder per area:
 | File | Role |
 |---|---|
 | `Detect.kt` | File-type and charset detection: metadata, magic bytes, ZIP subtype, BOM/charset sniffing (UTF-8/16/32, windows-1255). Pure logic. |
+| `TextSample.kt` | Bounded text-versus-binary checks, including decoded UTF-16 and UTF-32 samples. Pure logic. |
 | `Chunked.kt` | Chunked/streaming load policy for large text files (parts, caps, coalesced appends). |
 | `Guard.kt` | Guards: binary-content detection, placeholder/autofill guard, external-change check, restore and share policy. |
 | `Reliability.kt` | Save integrity: save gate (one write in flight, queue), dirty fingerprinting, strict encoding, write verification, undo bounds. |
@@ -96,8 +97,8 @@ All sources live in `src/com/sudopydev/anyread/`, one folder per area:
 |---|---|
 | `CrashGuard.kt`, `CrashScreen.kt`, `Crash.kt` | Local crash capture, its screen, and the report format (pure). |
 
-Supporting pieces: `AndroidManifest.xml` (intent filters by MIME type and
-extension; **zero permissions**), `res/` (launcher icon, base strings and
+Supporting pieces: `AndroidManifest.xml` (file URI intent filters; **zero
+permissions**), `res/` (launcher icon, base strings and
 styles; most UI is built in code), `tests/` (JVM test suite), `test.sh`,
 `build.sh`, and `.github/workflows/`.
 
@@ -132,6 +133,8 @@ size, with an honest notice when the text is too large to stash.
 
 ## File detection
 
+The system picker and file `VIEW` intents do not require a known extension
+or a specific MIME type. The existing URI policy still guards local paths.
 Opening a file is a pipeline, not an extension lookup:
 
 1. Metadata first: display name, declared MIME type, size.

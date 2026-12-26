@@ -977,10 +977,6 @@ fun main() {
         !surfaceSrc.contains("blurView"), "dead surface/blur code removed")
     check(surfaceSrc.contains("ConcurrentHashMap"), "icons cache concurrent")
     check(manifest.contains("android.intent.action.EDIT"), "EDIT intent filter")
-    check(manifest.contains("application/octet-stream"), "VIEW octet-stream")
-    check(manifest.contains(".DOCX") && manifest.contains(".HTML") &&
-        manifest.contains(".RTF") && manifest.contains(".CSV"),
-        "uppercase extension variants")
     check(manifest.contains("versionCode=\"2\"") &&
         manifest.contains("versionName=\"0.0.2\""), "v0.0.2 code2")
     check(Strings.parityOk(), "HE/EN parity after new strings")

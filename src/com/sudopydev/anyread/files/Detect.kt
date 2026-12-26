@@ -186,21 +186,6 @@ object Detect {
 
     private fun truncatedOk(i: Int, end: Int, need: Int): Boolean = end - i < need
 
-    /** Text vs binary heuristic on a sample (after charset known). */
-    fun looksLikeText(head: ByteArray, charset: String): Boolean {
-        if (head.isEmpty()) return true
-        if (charset.startsWith("UTF-16") || charset.startsWith("UTF-32")) return true
-        var control = 0; var total = 0
-        val n = minOf(head.size, 32768)
-        for (i in 0 until n) {
-            val c = head[i].toInt() and 0xFF
-            total++
-            if (c == 0) return false
-            if (c < 0x09 || (c in 0x0E..0x1A) || (c in 0x1C..0x1F) || c == 0x7F) control++
-        }
-        return control * 100 / maxOf(total, 1) < 5
-    }
-
     /**
      * The charset is guessed from a sample. When the WHOLE file is
      * known and disproves a BOM-less UTF-8 guess (Hebrew bytes after
@@ -240,7 +225,7 @@ object Detect {
             } ?: Kind.LEGACY_DOC
             return Result(legacy, charset, bom, "ole2")
         }
-        if (looksLikeText(head, charset)) {
+        if (TextSample.looksLikeText(head, charset)) {
             // Content sniff for extensionless/misnamed text
             val sample = try {
                 String(head, 0, minOf(head.size, 4096), Charset.forName(charset)).trimStart('\uFEFF', ' ', '\n', '\r', '\t')
