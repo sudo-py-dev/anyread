@@ -15,7 +15,7 @@ screens made every correction a hunt.
 
 - All visual constants (colors, spacing, radius, type sizes, icon and
   component sizes, alpha, motion durations) live in one file,
-  `Tokens.kt`, and are referenced everywhere else.
+  `Tokens.kt` and `Palette.kt`, and are referenced everywhere else.
 - Palette values are **sampled programmatically** from reference
   screenshots (region medians, dominant-color histograms), not picked by
   eye. Current dark palette, for example: background `#1E1E1E`, surface

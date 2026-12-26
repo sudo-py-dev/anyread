@@ -5,15 +5,17 @@ import java.nio.charset.Charset
 /** Pure-JVM file type detection: metadata (MIME, name) + magic bytes + content sniffing. */
 object Detect {
 
-    enum class Kind(val label: String, val editable: Boolean) {
-        TEXT("Text", true), MARKDOWN("Markdown", true), HTML("HTML", true),
-        SVG("SVG", true), JSON("JSON", true),
-        XML("XML", true), CSV("CSV", true), CODE("Code", true), LOG("Log", true),
-        PDF("PDF", false), DOCX("Word", false), XLSX("Excel", false),
-        PPTX("PowerPoint", false), ODT("ODT", false), ODS("ODS", false),
-        ODP("ODP", false), RTF("RTF", false),
-        LEGACY_DOC("Word (legacy)", false), LEGACY_XLS("Excel (legacy)", false),
-        LEGACY_PPT("PowerPoint (legacy)", false), UNKNOWN("File", false)
+    enum class Kind(val nameKey: String, val editable: Boolean) {
+        TEXT("fileKindText", true), MARKDOWN("fileKindMarkdown", true), HTML("fileKindHtml", true),
+        SVG("fileKindSvg", true), JSON("fileKindJson", true),
+        XML("fileKindXml", true), CSV("fileKindCsv", true), CODE("fileKindCode", true), LOG("fileKindLog", true),
+        PDF("fileKindPdf", false), DOCX("fileKindDocx", false), XLSX("fileKindXlsx", false),
+        PPTX("fileKindPptx", false), ODT("fileKindOdt", false), ODS("fileKindOds", false),
+        ODP("fileKindOdp", false), RTF("fileKindRtf", false),
+        LEGACY_DOC("fileKindLegacyDoc", false), LEGACY_XLS("fileKindLegacyXls", false),
+        LEGACY_PPT("fileKindLegacyPpt", false), UNKNOWN("fileKindUnknown", false);
+
+        val label: String get() = Strings[nameKey]
     }
 
     data class Result(val kind: Kind, val charset: String, val bom: Boolean, val via: String,
@@ -103,103 +105,14 @@ object Detect {
         }
     }
 
-    fun isZip(head: ByteArray): Boolean =
-        head.size >= 4 && head[0] == 0x50.toByte() && head[1] == 0x4B.toByte() &&
-            (head[2] == 3.toByte() || head[2] == 5.toByte() || head[2] == 7.toByte())
+    fun isZip(head: ByteArray): Boolean = FileMagic.isZip(head)
+    fun isPdf(head: ByteArray): Boolean = FileMagic.isPdf(head)
+    fun isOle2(head: ByteArray): Boolean = FileMagic.isOle2(head)
+    fun isRtf(head: ByteArray): Boolean = FileMagic.isRtf(head)
 
-    fun isPdf(head: ByteArray): Boolean {
-        // %PDF- may appear within first 1024 bytes per spec tolerance
-        val limit = minOf(head.size - 5, 1024)
-        if (limit < 0) return false
-        for (i in 0..limit) {
-            if (head[i] == '%'.code.toByte() && head[i + 1] == 'P'.code.toByte() &&
-                head[i + 2] == 'D'.code.toByte() && head[i + 3] == 'F'.code.toByte() &&
-                head[i + 4] == '-'.code.toByte()) return true
-        }
-        return false
-    }
+    fun detectCharset(head: ByteArray): Pair<String, Boolean> = CharsetSniff.detectCharset(head)
 
-    fun isOle2(head: ByteArray): Boolean {
-        val magic = byteArrayOf(0xD0.toByte(), 0xCF.toByte(), 0x11.toByte(), 0xE0.toByte(),
-            0xA1.toByte(), 0xB1.toByte(), 0x1A.toByte(), 0xE1.toByte())
-        if (head.size < magic.size) return false
-        return magic.indices.all { head[it] == magic[it] }
-    }
-
-    fun isRtf(head: ByteArray): Boolean {
-        var i = 0
-        while (i < head.size && (head[i] == 0xEF.toByte() || head[i] == 0xBB.toByte() ||
-                head[i] == 0xBF.toByte() || head[i] == ' '.code.toByte() ||
-                head[i] == '\n'.code.toByte() || head[i] == '\r'.code.toByte())) i++
-        val sig = "{\\rtf"
-        if (head.size - i < sig.length) return false
-        return sig.indices.all { head[i + it] == sig[it].code.toByte() }
-    }
-
-    /** Charset from BOM, else UTF-8 validity, else windows-1255 (Hebrew) fallback. */
-    fun detectCharset(head: ByteArray): Pair<String, Boolean> {
-        fun b(i: Int) = head[i].toInt() and 0xFF
-        if (head.size >= 4 && b(0) == 0xFF && b(1) == 0xFE && b(2) == 0 && b(3) == 0) return "UTF-32LE" to true
-        if (head.size >= 4 && b(0) == 0 && b(1) == 0 && b(2) == 0xFE && b(3) == 0xFF) return "UTF-32BE" to true
-        if (head.size >= 3 && b(0) == 0xEF && b(1) == 0xBB && b(2) == 0xBF) return "UTF-8" to true
-        if (head.size >= 2 && b(0) == 0xFF && b(1) == 0xFE) return "UTF-16LE" to true
-        if (head.size >= 2 && b(0) == 0xFE && b(1) == 0xFF) return "UTF-16BE" to true
-        // UTF-16 without BOM: NUL pattern
-        if (head.size >= 8) {
-            var evenNul = 0; var oddNul = 0; val n = minOf(head.size, 512) / 2
-            for (i in 0 until n) {
-                if (head[2 * i] == 0.toByte()) evenNul++
-                if (head[2 * i + 1] == 0.toByte()) oddNul++
-            }
-            if (oddNul > n * 3 / 4 && evenNul < n / 8) return "UTF-16LE" to false
-            if (evenNul > n * 3 / 4 && oddNul < n / 8) return "UTF-16BE" to false
-            // UTF-16 Hebrew/Arabic/Cyrillic: high byte is a small constant (0x05/0x06/0x04)
-            var oddSmall = 0; var evenSmall = 0
-            for (i in 0 until n) {
-                if ((head[2 * i + 1].toInt() and 0xFF) in 1..0x07) oddSmall++
-                if ((head[2 * i].toInt() and 0xFF) in 1..0x07) evenSmall++
-            }
-            if (oddSmall > n * 3 / 4 && evenSmall < n / 4) return "UTF-16LE" to false
-            if (evenSmall > n * 3 / 4 && oddSmall < n / 4) return "UTF-16BE" to false
-        }
-        return if (isValidUtf8(head)) "UTF-8" to false else "windows-1255" to false
-    }
-
-    fun isValidUtf8(bytes: ByteArray): Boolean {
-        var i = 0
-        val end = bytes.size
-        while (i < end) {
-            val c = bytes[i].toInt() and 0xFF
-            when {
-                c < 0x80 -> i++
-                c in 0xC2..0xDF -> { if (!cont(bytes, i + 1, end)) return truncatedOk(i, end, 2); i += 2 }
-                c in 0xE0..0xEF -> { if (!cont(bytes, i + 1, end) || !cont(bytes, i + 2, end)) return truncatedOk(i, end, 3); i += 3 }
-                c in 0xF0..0xF4 -> { if (!cont(bytes, i + 1, end) || !cont(bytes, i + 2, end) || !cont(bytes, i + 3, end)) return truncatedOk(i, end, 4); i += 4 }
-                else -> return false
-            }
-        }
-        return true
-    }
-
-    private fun cont(b: ByteArray, i: Int, end: Int): Boolean =
-        i < end && (b[i].toInt() and 0xC0) == 0x80
-
-    private fun truncatedOk(i: Int, end: Int, need: Int): Boolean = end - i < need
-
-    /** Text vs binary heuristic on a sample (after charset known). */
-    fun looksLikeText(head: ByteArray, charset: String): Boolean {
-        if (head.isEmpty()) return true
-        if (charset.startsWith("UTF-16") || charset.startsWith("UTF-32")) return true
-        var control = 0; var total = 0
-        val n = minOf(head.size, 32768)
-        for (i in 0 until n) {
-            val c = head[i].toInt() and 0xFF
-            total++
-            if (c == 0) return false
-            if (c < 0x09 || (c in 0x0E..0x1A) || (c in 0x1C..0x1F) || c == 0x7F) control++
-        }
-        return control * 100 / maxOf(total, 1) < 5
-    }
+    fun isValidUtf8(bytes: ByteArray): Boolean = CharsetSniff.isValidUtf8(bytes)
 
     /**
      * The charset is guessed from a sample. When the WHOLE file is
@@ -240,7 +153,7 @@ object Detect {
             } ?: Kind.LEGACY_DOC
             return Result(legacy, charset, bom, "ole2")
         }
-        if (looksLikeText(head, charset)) {
+        if (TextSample.looksLikeText(head, charset)) {
             // Content sniff for extensionless/misnamed text
             val sample = try {
                 String(head, 0, minOf(head.size, 4096), Charset.forName(charset)).trimStart('\uFEFF', ' ', '\n', '\r', '\t')
@@ -273,24 +186,5 @@ object Detect {
             binary = fallback.editable)
     }
 
-    fun mimeForKind(kind: Kind): String = when (kind) {
-        Kind.PDF -> "application/pdf"
-        Kind.DOCX -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        Kind.XLSX -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        Kind.PPTX -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-        Kind.JSON -> "application/json"
-        Kind.XML -> "application/xml"
-        Kind.CSV -> "text/csv"
-        Kind.MARKDOWN -> "text/markdown"
-        Kind.HTML -> "text/html"
-        Kind.SVG -> "image/svg+xml"
-        Kind.RTF -> "application/rtf"
-        Kind.ODT -> "application/vnd.oasis.opendocument.text"
-        Kind.ODS -> "application/vnd.oasis.opendocument.spreadsheet"
-        Kind.ODP -> "application/vnd.oasis.opendocument.presentation"
-        Kind.LEGACY_DOC -> "application/msword"
-        Kind.LEGACY_XLS -> "application/vnd.ms-excel"
-        Kind.LEGACY_PPT -> "application/vnd.ms-powerpoint"
-        else -> "text/plain"
-    }
+    fun mimeForKind(kind: Kind): String = FileMime.fromKind(kind)
 }

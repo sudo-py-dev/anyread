@@ -196,10 +196,10 @@ fun auditOfficeViewerTests() {
     check(!sheet("<row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"9999\"><c r=\"A9999\" s=\"1\"/></row>")
         .truncated, "xlsx: empty styled rows past the cap are no loss")
     val wasHebrew = Strings.hebrew
-    Strings.hebrew = true
+    selectTestLanguage(true)
     check(Office.parseLegacy(ByteArray(0), Detect.Kind.LEGACY_DOC).note!!.contains("פורמט ישן"),
         "office: notes follow the app language")
-    Strings.hebrew = wasHebrew
+    selectTestLanguage(wasHebrew)
 }
 
 /** Rules whose bugs only show inside a running editor. */

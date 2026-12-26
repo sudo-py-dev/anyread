@@ -6,10 +6,8 @@ import java.util.concurrent.Executor
 import java.util.concurrent.RejectedExecutionException
 
 /**
- * Turns "this is on screen" into bitmaps. One native call runs at a time
- * and the next job is chosen only when it returns, from what is on screen
- * by then: pages flung past are never rendered. All state lives on the UI
- * thread, so a bitmap is recycled only when nothing can be drawing it.
+ * Renders the current viewport one native call at a time. Job priority is
+ * recalculated on return. Bitmap ownership stays on the UI thread.
  */
 class PdfRenderQueue(private val pages: PdfPages, private val layout: PdfLayout,
                      private val worker: Executor, private val ui: Handler,

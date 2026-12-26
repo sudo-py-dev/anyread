@@ -1,46 +1,14 @@
 package com.sudopydev.anyread
 
-import android.content.Intent
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
-import android.text.Spannable
 import android.text.SpannableStringBuilder
 import android.text.method.LinkMovementMethod
-import android.text.style.BackgroundColorSpan
-import android.text.style.ClickableSpan
-import android.text.style.StrikethroughSpan
-import android.text.style.StyleSpan
-import android.text.style.UnderlineSpan
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import java.io.ByteArrayInputStream
-
-/** Confirm-then-browser for external links; never opens silently. */
-fun MainActivity.confirmOpenLink(url: String) {
-    val scheme = Uri.parse(url).scheme?.lowercase()
-    if (scheme != "http" && scheme != "https" && scheme != "mailto" && scheme != "tel") {
-        toast(Strings["linkBlocked"]); return
-    }
-    showDialog(Strings["openLink"], url + "\n\n" + Strings["openLinkBody"],
-        Strings["openNow"], {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (e: Exception) { toast(Strings["linkBlocked"]) }
-        })
-}
 
 // ---------------- Markdown preview (native, read-only) ----------------
 
@@ -48,8 +16,7 @@ class MdPreview(private val act: MainActivity) {
     val scroll: ScrollView
     private val col: LinearLayout
     private val textViews = ArrayList<TextView>()
-    private var hitViews: List<TextView> = emptyList()
-    private var hitIndex = -1
+    private val matches: MarkdownPreviewFind
 
     init {
         col = LinearLayout(act).apply {
@@ -60,42 +27,7 @@ class MdPreview(private val act: MainActivity) {
         // pill; viewport clip here is just a small gap.
         scroll = act.scrollable(act.readingColumn(col),
             topPad = act.dp(Tokens.Space.md), bottomPad = act.dp(Tokens.Space.md))
-    }
-
-    private fun runsText(runs: List<Markdown.Run>): CharSequence {
-        val sb = SpannableStringBuilder()
-        for (run in runs) {
-            val start = sb.length
-            // Code/URLs stay LTR inside Hebrew text (LRI..PDI isolate);
-            // Hebrew inside code keeps its own order within the isolate.
-            if (run.code || run.link != null)
-                sb.append("\u2066").append(run.text).append("\u2069")
-            else sb.append(run.text)
-            val style = when {
-                run.bold && run.italic -> Typeface.BOLD_ITALIC
-                run.bold -> Typeface.BOLD
-                run.italic -> Typeface.ITALIC
-                else -> Typeface.NORMAL
-            }
-            if (style != Typeface.NORMAL)
-                sb.setSpan(StyleSpan(style), start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            if (run.strike)
-                sb.setSpan(StrikethroughSpan(), start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            if (run.code)
-                sb.setSpan(android.text.style.ForegroundColorSpan(act.pal.codeString),
-                    start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            if (run.link != null) {
-                val url = run.link
-                sb.setSpan(object : ClickableSpan() {
-                    override fun onClick(w: View) { act.confirmOpenLink(url) }
-                    override fun updateDrawState(ds: android.text.TextPaint) {
-                        ds.color = act.pal.codeKey; ds.isUnderlineText = true
-                    }
-                }, start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                sb.setSpan(UnderlineSpan(), start, sb.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-        }
-        return sb
+        matches = MarkdownPreviewFind(act, scroll, textViews)
     }
 
     private fun addText(text: CharSequence, size: Float, color: Int, bold: Boolean = false,
@@ -124,7 +56,7 @@ class MdPreview(private val act: MainActivity) {
     fun renderBlocks(blocks: List<Markdown.Block>, zoom: Float,
                      truncated: Boolean = false) {
         var cutTable = false
-        col.removeAllViews(); textViews.clear(); hitViews = emptyList(); hitIndex = -1
+        col.removeAllViews(); textViews.clear(); matches.reset()
         val base = act.fontSizeSp
         for (block in blocks.take(PreviewPolicy.MAX_BLOCKS)) {
             when (block) {
@@ -132,11 +64,11 @@ class MdPreview(private val act: MainActivity) {
                     val size = when (block.level) {
                         1 -> 27f; 2 -> 22f; 3 -> 19f; 4 -> 17f; else -> 15.5f
                     }
-                    addText(runsText(block.runs), size * zoom, act.pal.text, bold = true,
+                    addText(act.runsText(block.runs), size * zoom, act.pal.text, bold = true,
                         topPad = if (block.level <= 2) 22f else 14f)
                 }
                 is Markdown.Block.Para ->
-                    addText(runsText(block.runs), (base + 1f) * zoom, act.pal.text, topPad = 8f)
+                    addText(act.runsText(block.runs), (base + 1f) * zoom, act.pal.text, topPad = 8f)
                 is Markdown.Block.Quote -> {
                     val row = LinearLayout(act).apply {
                         orientation = LinearLayout.HORIZONTAL
@@ -150,7 +82,7 @@ class MdPreview(private val act: MainActivity) {
                             topMargin = act.dp(Tokens.Space.lg); bottomMargin = act.dp(Tokens.Space.xs); marginEnd = act.dp(Tokens.Space.xxl)
                         })
                     val q = act.tv("", (base + 1f) * zoom, act.pal.text2).apply {
-                        text = runsText(block.runs)
+                        text = act.runsText(block.runs)
                         setPadding(0, act.dp(Tokens.Space.md), 0, act.dp(Tokens.Space.xxs))
                         setLineSpacing(act.dpF(Tokens.Space.fine), 1.12f)
                         textDirection = View.TEXT_DIRECTION_FIRST_STRONG
@@ -193,7 +125,7 @@ class MdPreview(private val act: MainActivity) {
                             block.ordered -> "${idx + 1}.  "
                             else -> "•  "
                         }
-                        val full = SpannableStringBuilder(marker).append(runsText(item.runs))
+                        val full = SpannableStringBuilder(marker).append(act.runsText(item.runs))
                         addText(full, (base + 1f) * zoom, act.pal.text, topPad = 5f,
                             indentDp = 8f + item.depth * 20f)
                     }
@@ -237,169 +169,9 @@ class MdPreview(private val act: MainActivity) {
             minOf(it.paddingTop, act.dp(Tokens.Space.xs)), it.paddingEnd, it.paddingBottom) }
     }
 
-    /** Highlight + jump; returns total match count. */
-    fun search(query: String, jumpNext: Boolean = false): Int {
-        for (v in textViews) {
-            val s = v.text
-            if (s is Spannable) s.getSpans(0, s.length, BackgroundColorSpan::class.java)
-                .forEach { s.removeSpan(it) }
-        }
-        if (query.isEmpty()) { hitViews = emptyList(); hitIndex = -1; return 0 }
-        var total = 0
-        val hits = ArrayList<TextView>()
-        for (v in textViews) {
-            if (total >= LoadPolicy.FIND_MAX_MATCHES) break
-            val original = v.text
-            val hay = original.toString()
-            val spannable = if (original is Spannable) original
-            else SpannableStringBuilder(original).also { v.text = it }
-            val before = total
-            var from = 0
-            while (total < LoadPolicy.FIND_MAX_MATCHES) {
-                val idx = hay.indexOf(query, from, ignoreCase = true)
-                if (idx < 0) break
-                spannable.setSpan(BackgroundColorSpan(withAlpha(act.pal.selection, 170)),
-                    idx, idx + query.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-                total++
-                from = idx + maxOf(query.length, 1)
-            }
-            if (total > before) hits.add(v)
-        }
-        hitViews = hits
-        if (hits.isEmpty()) { hitIndex = -1; return 0 }
-        hitIndex = if (jumpNext) (hitIndex + 1) % hits.size else 0
-        scrollToViewPublic(scroll, hits[hitIndex])
-        return total
-    }
+    fun search(query: String, jumpNext: Boolean = false): Int = matches.search(query, jumpNext)
 
-    fun nextHit() {
-        if (hitViews.isEmpty()) return
-        hitIndex = (hitIndex + 1) % hitViews.size
-        scrollToViewPublic(scroll, hitViews[hitIndex])
-    }
+    fun nextHit() = matches.nextHit()
 
-    fun prevHit() {
-        if (hitViews.isEmpty()) return
-        hitIndex = if (hitIndex <= 0) hitViews.size - 1 else hitIndex - 1
-        scrollToViewPublic(scroll, hitViews[hitIndex])
-    }
-}
-
-/** How far down this view starts inside [ancestor]. */
-fun View.topInside(ancestor: View): Int =
-    generateSequence(this) { it.parent as? View }
-        .takeWhile { it !== ancestor }.sumOf { it.top }
-
-fun scrollToViewPublic(scroll: ScrollView, target: View) {
-    scroll.post {
-        val y = target.topInside(scroll)
-        scroll.smoothScrollTo(0, maxOf(0, y - 160))
-    }
-}
-
-// ---------------- Safe HTML / SVG viewer ----------------
-
-/**
- * Locked-down WebView: no JavaScript, no storage, no file/content access,
- * no network (every request intercepted), CSP + sanitizer upstream.
- * The only way out is a confirmed external-link tap to the browser.
- */
-/** Sanitize off the UI thread (caller), load into a reused WebView. */
-fun prepareSafeHtml(source: String, kind: Detect.Kind,
-                    darkReader: Boolean): HtmlSafe.Result {
-    val capped = PreviewPolicy.cap(source)
-    return if (kind == Detect.Kind.SVG)
-        HtmlSafe.sanitizeSvg(capped.text, darkReader)
-    else HtmlSafe.sanitize(capped.text, darkReader)
-}
-
-fun MainActivity.buildSafeWebView(): WebView {
-    val web = WebView(this)
-    configureSafeWebView(web, 100)
-    return web
-}
-
-fun MainActivity.configureSafeWebView(web: WebView, zoomPercent: Int) {
-    with(web.settings) {
-        javaScriptEnabled = false
-        domStorageEnabled = false
-        databaseEnabled = false
-        @Suppress("DEPRECATION") saveFormData = false
-        allowFileAccess = false
-        allowContentAccess = false
-        @Suppress("DEPRECATION") allowFileAccessFromFileURLs = false
-        @Suppress("DEPRECATION") allowUniversalAccessFromFileURLs = false
-        setGeolocationEnabled(false)
-        mediaPlaybackRequiresUserGesture = true
-        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        safeBrowsingEnabled = true
-        builtInZoomControls = true
-        displayZoomControls = false
-        setSupportZoom(true)
-        loadWithOverviewMode = true
-        useWideViewPort = true
-        textZoom = zoomPercent
-        defaultTextEncodingName = "UTF-8"
-        cacheMode = WebSettings.LOAD_NO_CACHE
-    }
-    web.setBackgroundColor(pal.bg)
-    web.isVerticalScrollBarEnabled = false
-    web.isHorizontalScrollBarEnabled = false
-    web.overScrollMode = View.OVER_SCROLL_NEVER
-    web.setDownloadListener { _, _, _, _, _ -> toast(Strings["downloadBlocked"]) }
-    web.webViewClient = object : WebViewClient() {
-        override fun shouldInterceptRequest(
-            view: WebView, request: WebResourceRequest
-        ): WebResourceResponse? {
-            val url = request.url?.toString() ?: return emptyResponse()
-            return if (url.startsWith("data:") || url == "about:blank") null
-            else emptyResponse()
-        }
-
-        @Deprecated("deprecated")
-        override fun shouldInterceptRequest(view: WebView, url: String): WebResourceResponse? =
-            if (url.startsWith("data:") || url == "about:blank") null else emptyResponse()
-
-        override fun shouldOverrideUrlLoading(
-            view: WebView, request: WebResourceRequest
-        ): Boolean {
-            val url = request.url?.toString() ?: return true
-            return handleNav(url)
-        }
-
-        @Deprecated("deprecated")
-        override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
-            handleNav(url)
-
-        private fun handleNav(url: String): Boolean {
-            val lower = url.lowercase()
-            return when {
-                lower.startsWith("about:blank#") || lower.startsWith("#") -> false // anchor scroll
-                lower.startsWith("http://") || lower.startsWith("https://") ||
-                    lower.startsWith("mailto:") || lower.startsWith("tel:") -> {
-                    confirmOpenLink(url); true
-                }
-                else -> { toast(Strings["linkBlocked"]); true }
-            }
-        }
-
-        private fun emptyResponse() = WebResourceResponse(
-            "text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
-    }
-}
-
-fun loadSafeHtml(web: WebView, prepared: HtmlSafe.Result) {
-    web.loadDataWithBaseURL("about:blank", prepared.html, "text/html", "UTF-8", null)
-}
-
-/** Full teardown: stop, detach, destroy (leaving the editor). */
-fun destroySafeWebView(web: WebView?) {
-    if (web == null) return
-    try {
-        web.stopLoading()
-        web.webViewClient = WebViewClient()
-        (web.parent as? ViewGroup)?.removeView(web)
-        web.removeAllViews()
-        web.destroy()
-    } catch (e: Exception) { }
+    fun prevHit() = matches.prevHit()
 }

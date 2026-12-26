@@ -2,8 +2,8 @@ package com.sudopydev.anyread
 
 import android.content.Context
 import android.graphics.Paint
-import android.text.SpannableString
 import android.text.Spannable
+import android.text.SpannableString
 import android.text.style.BackgroundColorSpan
 import android.util.TypedValue
 import android.view.View

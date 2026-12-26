@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
@@ -73,15 +72,7 @@ class MainActivity : Activity() {
     var loadingPct: TextView? = null
 
     val prefs by lazy { getSharedPreferences("anyread", MODE_PRIVATE) }
-    // Prefs cached in memory after first read (cold start + hot paths
-    // never re-read SharedPreferences); setters update cache + disk.
-    private var cacheTheme: String? = null
-    private var cacheDarkStyle: String? = null
-    private var cacheLang: String? = null
-    private var cacheFont: Float? = null
-    private var cacheWrap: Boolean? = null
-    private var cacheLineNumbers: Boolean? = null
-    private var cacheEncoding: String? = null
+    internal val choiceCache = ChoiceCache()
     /** Current/last-opened editor document (for encoding conversion):
      *  changing Encoding in Settings converts THIS document on save,
      *  never every existing file. In-memory only. */
@@ -90,65 +81,6 @@ class MainActivity : Activity() {
     var lastEditorBom: Boolean = false
     var pendingConversionUri: String? = null
     var pendingConversionChoice: String? = null
-    /** Persisted encoding choice (Settings only): default for
-     *  new files; a change queues conversion of the current doc. */
-    var encodingMode: String
-        get() = cacheEncoding ?: EncodingChoice.normalize(
-            prefs.getString("encoding", null)).also { cacheEncoding = it }
-        set(v) {
-            val next = EncodingChoice.normalize(v)
-            if (next == encodingMode) return
-            cacheEncoding = next
-            prefs.edit().putString("encoding", next).apply()
-            val doc = lastEditorUri
-            if (doc != null) {
-                if (EncodingChoice.same(next, lastEditorCharset, lastEditorBom)) {
-                    pendingConversionUri = null; pendingConversionChoice = null
-                } else {
-                    pendingConversionUri = doc; pendingConversionChoice = next
-                }
-            }
-        }
-    var themeMode: String
-        get() = cacheTheme ?: SettingsLogic.normalizeTheme(
-            prefs.getString("theme", "system")).also { cacheTheme = it }
-        set(v) { cacheTheme = SettingsLogic.normalizeTheme(v)
-            prefs.edit().putString("theme", cacheTheme).apply() }
-    // Dark background style: "grey" sampled #1E1E1E (default)
-    // or "black" true black. Applies whenever effective theme is dark.
-    var darkStyle: String
-        get() = cacheDarkStyle ?: SettingsLogic.normalizeDarkStyle(
-            prefs.getString("darkStyle", "grey")).also { cacheDarkStyle = it }
-        set(v) { cacheDarkStyle = SettingsLogic.normalizeDarkStyle(v)
-            prefs.edit().putString("darkStyle", cacheDarkStyle).apply() }
-    // Language: "system" | "en" | "he". Legacy installs have
-    // "en"/"he" or no value; no value = system, same as before.
-    var langMode: String
-        get() = cacheLang ?: SettingsLogic.normalizeLang(
-            prefs.getString("lang", null)).also { cacheLang = it }
-        set(v) { cacheLang = SettingsLogic.normalizeLang(v)
-            prefs.edit().putString("lang", cacheLang).apply() }
-
-    fun systemHebrew(): Boolean {
-        val l = java.util.Locale.getDefault().language
-        return l == "he" || l == "iw"
-    }
-    fun applyLanguage() {
-        Strings.hebrew = SettingsLogic.hebrewFor(langMode, systemHebrew())
-    }
-    var fontSizeSp: Float
-        get() = cacheFont ?: EditorGuard.clampFontSp(
-            prefs.getFloat("fontSize", 15f)).also { cacheFont = it }
-        set(v) { cacheFont = v; prefs.edit().putFloat("fontSize", v).apply() }
-    var wrapDefault: Boolean
-        get() = cacheWrap ?: prefs.getBoolean("wrap", true).also { cacheWrap = it }
-        set(v) { cacheWrap = v; prefs.edit().putBoolean("wrap", v).apply() }
-    var lineNumbers: Boolean
-        get() = cacheLineNumbers
-            ?: prefs.getBoolean("lineNumbers", true).also { cacheLineNumbers = it }
-        set(v) { cacheLineNumbers = v
-            prefs.edit().putBoolean("lineNumbers", v).apply() }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         installCrashGuard()
         super.onCreate(savedInstanceState)
@@ -165,42 +97,12 @@ class MainActivity : Activity() {
 
         io.execute { Icons.prewarm() } // icon paths parsed once, off UI
         lastConfig = Configuration(resources.configuration)
-        // Restored state wins: never replay the original intent after
-        // recreation/process death (it would drop restored edits).
-        // After a crash: clean report screen first, never auto-reopen
-        // the crashing screen (no crash loop). Restore is explicit.
-        val javaPending = prefs.getBoolean("crashPending", false)
-        val prevCrumb = readBreadcrumb()
-        val unclean = CrashReport.shouldReportUnclean(
-            prevCrumb, javaPending, appVersionName())
-        // This run is now "running": marker+breadcrumb from here on.
-        breadcrumb("launch", "start", "")
-        if (javaPending) {
-            prefs.edit().putBoolean("crashPending", false).apply()
-            showCrashReport(fromCrash = true)
-            return
-        }
-        if (unclean && prevCrumb != null) {
-            // Native crash / system kill: no Java report exists.
-            recordUnclean(prevCrumb)
-            showCrashReport(fromCrash = true, unclean = true)
-            return
-        }
-        awaitingSaveAs = savedInstanceState?.getBoolean("awaitingSaveAs") == true
-        val restored = savedInstanceState?.getBundle("screenState")
-        if (restored != null && guard("restore") { restoreState(restored) } == true) return
-        val handled = handleIntent(intent)
-        if (!handled) showHome()
+        loadInitialScreen(savedInstanceState)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        // State is saved before onDestroy: a picker still open now
-        // counts, or its answer finds no editor after process death.
-        outState.putBoolean("awaitingSaveAs",
-            awaitingSaveAs || pendingSaveAs != null)
-        try { stateProvider?.invoke()?.let { outState.putBundle("screenState", it) } }
-        catch (e: Exception) { /* state too large etc: reopen by intent */ }
+        saveScreenSnapshot(outState)
     }
 
     override fun onPause() {
@@ -222,111 +124,22 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        destroyed = true
-        openGeneration++ // loads still running deliver nothing
-        try { screenTeardown?.invoke() } catch (e: Exception) { }
-        screenTeardown = null
-        activePending?.cancelled = true
-        ui.removeCallbacksAndMessages(null)
-        if (isFinishing) clearRunningMarker()
-        io.shutdownNow()
-        saveExecutor.shutdown() // a save in flight still completes
-        pdfExecutor.shutdown() // queued renderer close still runs
+        closeSession()
         super.onDestroy()
     }
 
-    private var lastConfig: Configuration? = null
+    internal var lastConfig: Configuration? = null
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        val old = lastConfig
-        lastConfig = Configuration(newConfig)
-        motionCacheAt = 0 // animator scale may have changed too
-        if (old == null) return
-        val uiModeChanged = (old.uiMode and Configuration.UI_MODE_NIGHT_MASK) !=
-            (newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK)
-        val fontChanged = old.fontScale != newConfig.fontScale
-        val densityChanged = old.densityDpi != newConfig.densityDpi
-        val localeChanged = old.locales != newConfig.locales
-        if (uiModeChanged || fontChanged || densityChanged || localeChanged) {
-            // Theme/font/density/language: rebuild the tree, preserving the
-            // current document screen (editor text/dirty, PDF page).
-            rebuild()
-        }
-        // Rotation/resize: layout adapts in place; anchored overlays
-        // would point at stale coordinates, so close them.
-        activeOverlayDismiss?.invoke()
-        root.requestApplyInsets()
+        updateConfiguration(newConfig)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // Launcher re-tap: nothing to open, so nothing to discard.
-        if (!opensDocument(intent)) return
-        setIntent(intent)
-        // Dirty editor must confirm before a new file replaces it.
-        val guard = leaveGuard
-        if (guard != null) guard { handleIntent(intent) }
-        else handleIntent(intent)
+        acceptNewDocumentIntent(intent)
     }
 
-    // ---------- crash guard + minimal report ----------
-
-    fun applyTheme() {
-        val systemDark = (resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val dark = SettingsLogic.isDark(themeMode, systemDark)
-        pal = Palette(dark, blackBg = darkStyle == "black")
-    }
-
-    // Live-apply appearance/language: rebuild the whole view tree with
-    // the new palette/direction, staying on the same settings screen.
-    // No activity restart, no flash of the wrong theme.
-    fun rebuild() {
-        suppressNextTransition = true // theme/language live-apply: no motion, no glitch
-        // Capture document state + tear down old screen resources
-        // (PDF renderer, WebView) BEFORE the tree is replaced.
-        val docState = if (currentScreen in setOf("editor", "pdf", "office")) {
-            snapshotFullText = true
-            try { stateProvider?.invoke() } catch (e: Exception) { null }
-            finally { snapshotFullText = false }
-        } else null
-        // The old editor's callback would save its own, detached text.
-        if (pendingSaveAs != null) { pendingSaveAs = null; awaitingSaveAs = true }
-        try { screenTeardown?.invoke() } catch (e: Exception) { }
-        screenTeardown = null; leaveGuard = null; stateProvider = null
-        saveAsHandler = null
-        activeOverlayDismiss = null; queuedDialog = null; overlayView = null
-        applyLanguage()
-        applyTheme()
-        root.removeAllViews()
-        root.addView(BackgroundView(this, pal), matchParent())
-        contentHost = FrameLayout(this)
-        root.addView(contentHost, matchParent())
-        root.layoutDirection = uiLayoutDirection()
-        root.requestApplyInsets()
-        applySystemBars()
-        when (currentScreen) {
-            "settings" -> showSettings()
-            "crash" -> showCrashReport(false, backToSettings = crashFromSettings)
-            "appearance" -> showAppearance()
-            "language" -> showLanguage()
-            "encoding" -> showEncoding()
-            "whatsNew" -> showWhatsNew()
-            "helpCenter" -> showHelpCenter()
-            "legal" -> showLegal()
-            "editor", "pdf", "office" -> {
-                if (docState == null || !restoreState(docState)) showHome()
-                carriedHistory = null; carriedOffice = null
-            }
-            else -> showHome()
-        }
-    }
-
-    // ---------- standard motion (Tokens.Motion) ----------
-    // Subpages/menus/dialogs open sliding up (fade + subtle scale) and
-    // close sliding down; screens slide/fade forward, back reverses.
-    // Animator duration scale 0 (reduced motion) = instant, no transforms.
     var suppressNextTransition = false
     var firstScreen = true
     var activeOverlayDismiss: (() -> Unit)? = null
@@ -345,20 +158,9 @@ class MainActivity : Activity() {
     /** Crash screen was opened from Settings, so Back returns there. */
     var crashFromSettings = false
 
-    // ---------- shared components ----------
-
     val typefaceCache = HashMap<Int, Typeface>()
 
-    // One quiet floating surface pill. Items are bare icons / small text.
-
-    // ---------- surface menu / dialog ----------
-
-    // Reliable keyboard. Root causes it avoids: (1) SHOW_IMPLICIT is
-    // suppressible and was ignored before the window had focus; (2) top/bottom
-    // icon buttons were touch-focusable and stole initial focus from the
-    // editor, so the IME had no served view; (3) single post() raced layout.
-    // Now: requestFocusFromTouch, WindowInsetsController.show(ime) on API 30+,
-    // IMM fallback, and bounded retries until the window is focused.
+    // Retry a pending keyboard request after the window takes focus.
     var pendingKeyboardTarget: View? = null
     var keyboardGeneration = 0
 
@@ -367,19 +169,11 @@ class MainActivity : Activity() {
         if (hasFocus) pendingKeyboardTarget?.let { showKeyboard(it) }
     }
 
-    // ---------- recents ----------
-
-    // Recents metadata cached in memory: cold-start home renders
-    // instantly, JSON parsed once, invalidated only on mutation.
-    // (Bounded at 30 small entries; parsing off-UI would flash the
-    // empty state for returning users, so it stays synchronous.)
+    // Parsed once, invalidated on mutation. At most 30 items.
     var recentsCache: List<Recent>? = null
-
-    // ---------- file opening ----------
 
     var pendingRestoreNotice = false
 
-    // SAF results
     var pendingSaveAs: ((Uri) -> Unit)? = null
     /** A create request is out whose callback did not survive (process
      *  death, rebuild): the restored editor takes the new file. */
@@ -388,31 +182,7 @@ class MainActivity : Activity() {
     @Deprecated("deprecated")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        when (requestCode) {
-            REQ_OPEN -> {
-                if (resultCode == RESULT_OK) data?.data?.let { uri ->
-                    val guard = leaveGuard
-                    if (guard != null) guard { openUri(uri, data.flags) }
-                    else openUri(uri, data.flags)
-                }
-            }
-            REQ_SAVE_AS -> {
-                // Always clear, cancel included: a stale callback must
-                // never fire into a later, unrelated create.
-                val callback = pendingSaveAs
-                    ?: if (awaitingSaveAs) saveAsHandler else null
-                pendingSaveAs = null
-                awaitingSaveAs = false
-                if (resultCode == RESULT_OK) data?.data?.let { uri ->
-                    takePersistable(uri, data.flags)
-                    // No editor left to write from: say so, the file
-                    // the picker created is still empty.
-                    if (callback != null) callback(uri)
-                    else showDialog(Strings["saveFailed"],
-                        Strings["saveLostBody"], Strings["ok"], {}, null)
-                }
-            }
-        }
+        handlePickerResult(requestCode, resultCode, data)
     }
 
     @Deprecated("deprecated")
@@ -423,5 +193,4 @@ class MainActivity : Activity() {
         if (currentScreen != "home") { showHome(); return }
         super.onBackPressed()
     }
-
 }

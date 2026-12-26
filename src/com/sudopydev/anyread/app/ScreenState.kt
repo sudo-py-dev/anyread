@@ -88,7 +88,7 @@ fun MainActivity.restoreState(state: Bundle): Boolean {
                     PlaceholderGuard.isLeakedChrome(text)
                 when {
                     text != null -> {
-                        // Draft transport is UTF-8 (tagged), even
+                        // Draft transport is UTF-8, even
                         // when the file saves as windows-1255/
                         // UTF-16: decode as UTF-8, keep charset
                         // for the next save only.
@@ -100,9 +100,7 @@ fun MainActivity.restoreState(state: Bundle): Boolean {
                             restoredPreview = state.getBoolean("preview"),
                             restoredBrandNew = brandNew,
                             restoredLossy = state.getBoolean("lossy"),
-                            bytesCharset = DraftTransport
-                                .decodeCharsetFor(
-                                    state.getString("textEncoding")))
+                            bytesCharset = DraftTransport.TEXT_ENCODING)
                         true
                     }
                     uri != null -> {

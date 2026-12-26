@@ -92,18 +92,8 @@ fun MainActivity.clipUris(intent: Intent): List<Uri> {
 fun MainActivity.pickFile() {
     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
         addCategory(Intent.CATEGORY_OPENABLE)
+        // Providers can give plain-text documents any MIME type. Check the bytes after opening.
         type = "*/*"
-        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
-            "text/*", "application/pdf", "application/json", "application/xml",
-            "application/rtf", "application/msword", "application/vnd.ms-excel",
-            "application/vnd.ms-powerpoint",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            "application/vnd.oasis.opendocument.text",
-            "application/vnd.oasis.opendocument.spreadsheet",
-            "application/vnd.oasis.opendocument.presentation",
-            "application/octet-stream"))
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
             Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
             Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)

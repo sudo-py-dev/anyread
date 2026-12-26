@@ -1,6 +1,7 @@
 package com.sudopydev.anyread
 
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -26,6 +27,12 @@ fun zipOf(vararg entries: Pair<String, String>): ByteArray {
 }
 
 fun main() {
+    selectTestLanguage(false)
+    fileOpenTests()
+    localizationTests()
+    privacyTests()
+    val longSources = allSources().filter { source -> source.useLines { it.count() } >= 200 }
+    check(longSources.isEmpty(), "production Kotlin modules stay under 200 lines: ${longSources.map { it.name }}")
     // The app's own sources, for the checks that guard how it is written.
     val mainSrc = moduleSource("MainActivity")
     val homeSrc = moduleSource("Home")
@@ -37,7 +44,7 @@ fun main() {
     val htmlSrc = source("HtmlSafe")
     val surfaceSrc = source("Surface")
     val tokensSrc = source("Tokens")
-    val stringsSrc = source("Strings")
+    val stringsSrc = File("res/values/strings.xml").readText() + File("res/values-iw/strings.xml").readText()
     val crashSrc = source("Crash")
     val manifest = java.io.File("AndroidManifest.xml").readText()
 
@@ -167,7 +174,6 @@ fun main() {
     check(decoded.toByteArray(charset("windows-1255")).contentEquals(hebrew1255),
         "1255 round trip")
 
-
     // --- detection: HTML / SVG ---
     eq(Detect.detect("page.html", null, "<p>hi</p>".toByteArray()).kind, Detect.Kind.HTML, "ext html")
     eq(Detect.detect("page.htm", null, "hi".toByteArray()).kind, Detect.Kind.HTML, "ext htm")
@@ -265,7 +271,6 @@ fun main() {
     eq(Sizing.panelWidthDp(320, 380), 288, "panel small inset")
     eq(Sizing.panelWidthDp(800, 380), 380, "panel capped")
     check(Sizing.TOUCH_MIN_DP >= 48, "touch min 48")
-
 
     // --- blank-editor regression ---
     // Root cause was applyWrap() detaching editorRow on first open.
@@ -382,9 +387,9 @@ fun main() {
     eq(SettingsLogic.normalizeDarkStyle("black"), "black", "dark style black kept")
     eq(SettingsLogic.normalizeDarkStyle(null), "grey", "dark style default grey")
     eq(SettingsLogic.normalizeDarkStyle("bogus"), "grey", "dark style bogus = grey")
-    eq(SettingsLogic.normalizeLang(null), "system", "legacy no lang = system")
-    eq(SettingsLogic.normalizeLang("he"), "he", "legacy he kept")
-    eq(SettingsLogic.normalizeLang("en"), "en", "legacy en kept")
+    eq(SettingsLogic.normalizeLang(null), "system", "no saved language = system")
+    eq(SettingsLogic.normalizeLang("he"), "he", "Hebrew choice kept")
+    eq(SettingsLogic.normalizeLang("en"), "en", "English choice kept")
     check(SettingsLogic.isDark("dark", false), "forced dark")
     check(!SettingsLogic.isDark("light", true), "forced light")
     check(SettingsLogic.isDark("system", true), "system dark follows device")
@@ -413,9 +418,9 @@ fun main() {
         "dark style + language persisted prefs")
     check(tokensSrc.contains("blackBg") && tokensSrc.contains("0xFF000000"),
         "palette true-black variant")
-    check(stringsSrc.contains("Version 0.0.2") && stringsSrc.contains("גרסה 0.0.2"),
+    check(stringsSrc.contains("Version %1\$s") && stringsSrc.contains("גרסה %1\$s"),
         "version string 0.0.2 both languages")
-    check(stringsSrc.contains("\"appearance\" to \"מראה\""), "appearance hebrew string")
+    check(stringsSrc.contains("name=\"copy_appearance\">\"מראה\""), "appearance hebrew string")
 
 // Tokens: single source, no magic values elsewhere.
     val allSrc = allSources()
@@ -423,9 +428,10 @@ fun main() {
     val dpRe = Regex("\\bdpF?\\(\\s*[0-9]")
     val durRe = Regex("(setDuration|duration\\s*=)\\s*\\(?\\s*[0-9]")
     for (f in allSrc) {
-        if (f.name == "Tokens.kt") continue
         val t = f.readText()
-        check(!hexRe.containsMatchIn(t), "no raw hex outside Tokens: " + f.name)
+        if (f.name !in setOf("Tokens.kt", "Palette.kt")) {
+            check(!hexRe.containsMatchIn(t), "no raw hex outside design tokens: " + f.name)
+        }
         check(!dpRe.containsMatchIn(t), "no literal dp outside Tokens: " + f.name)
         check(!durRe.containsMatchIn(t), "no literal duration outside Tokens: " + f.name)
     }
@@ -450,7 +456,7 @@ fun main() {
             "\"Previous\"", "\"Next\"", "\"Zoom in\"", "\"Zoom out\""))
         check(!editorSrc.contains(bad) && !mainSrc.contains(bad),
             "no hardcoded English a11y label " + bad)
-    check(stringsSrc.contains("\"more\" to \"אפשרויות נוספות\""),
+    check(stringsSrc.contains("name=\"copy_more\">\"אפשרויות נוספות\""),
         "more-options label localized hebrew")
     check(homeSrc.contains("Strings[if (value) \"on\" else \"off\"]"),
         "switch announces on/off state")
@@ -459,7 +465,6 @@ fun main() {
         "dark icon on tonal circle contrast >= 3:1")
     check(EditorGuard.contrast(EditorGuard.text(false), 0xFFE8E8EA.toInt()) >= 3.0,
         "light icon on tonal circle contrast >= 3:1")
-
 
     // ---- one icon per file type, distinct by type ----
     val iconExpect = mapOf(
@@ -571,7 +576,6 @@ fun main() {
     check(officeSrc.contains("OFFICE_BATCH"), "office blocks batched")
     check(pdfSrc.contains("PDF_CACHE_BYTES"), "pdf cache byte-bounded")
 
-
     // ---- save/search/menu/+ /icon fill ----
     check(!editorSrc.contains("saveCircle"), "no save circle in pill")
     check(editorSrc.contains("MenuItem(Strings[\"save\"]"), "save in overflow menu")
@@ -586,7 +590,6 @@ fun main() {
     check(mainSrc.contains("Tokens.Radius.menu"), "large rounded menu card")
     check(surfaceSrc.contains("Path.FillType.WINDING"), "icon fill winding (no fragments)")
     check(!surfaceSrc.contains("fillType = Path.FillType.EVEN_ODD"), "no even-odd fill")
-
 
     // ---- + at side, full RTL/LTR text ----
     check(UiDirection.startIsRight(true) && !UiDirection.startIsRight(false),
@@ -615,7 +618,6 @@ fun main() {
         officeSrc.contains("TEXT_DIRECTION_FIRST_STRONG"),
         "content keeps own first-strong direction")
 
-
     check(SearchLayout.rows(412) == 1 && SearchLayout.rows(360) == 1,
         "search one line at phone width")
     check(SearchLayout.rows(320) == 2, "search max two rows narrow")
@@ -633,7 +635,7 @@ fun main() {
         "no stacked centered pill+text dialog")
     check(homeSrc.contains("clearRecentsBody"), "clear recents has description")
 
-    check(Strings.parityOk(), "HE/EN string key parity")
+    check(stringResourceParity(), "HE/EN string key parity")
     check(editorSrc.contains("TEXT_ALIGNMENT_GRAVITY"),
         "editor per-paragraph alignment")
     check(previewSrc.contains("\\u2066"), "code/link LTR isolate in MD preview")
@@ -976,24 +978,20 @@ fun main() {
         !surfaceSrc.contains("blurView"), "dead surface/blur code removed")
     check(surfaceSrc.contains("ConcurrentHashMap"), "icons cache concurrent")
     check(manifest.contains("android.intent.action.EDIT"), "EDIT intent filter")
-    check(manifest.contains("application/octet-stream"), "VIEW octet-stream")
-    check(manifest.contains(".DOCX") && manifest.contains(".HTML") &&
-        manifest.contains(".RTF") && manifest.contains(".CSV"),
-        "uppercase extension variants")
     check(manifest.contains("versionCode=\"2\"") &&
         manifest.contains("versionName=\"0.0.2\""), "v0.0.2 code2")
-    check(Strings.parityOk(), "HE/EN parity after new strings")
-    check(Strings["version"].contains("0.0.2"), "version string 0.0.2")
+    check(stringResourceParity(), "HE/EN parity after new strings")
+    check(Strings["version"].format("0.0.2").contains("0.0.2"), "version string 0.0.2")
 
     // ---- AnyRead rebrand + icon + percent-chip leak ----
     val wasHebrew = Strings.hebrew
-    Strings.hebrew = false
+    selectTestLanguage(false)
     eq(Strings["app"], "AnyRead", "app name EN AnyRead")
-    eq(Strings["version"], "Version 0.0.2", "version EN 0.0.2")
-    Strings.hebrew = true
+    eq(Strings["version"].format("0.0.2"), "Version 0.0.2", "version EN 0.0.2")
+    selectTestLanguage(true)
     eq(Strings["app"], "AnyRead", "app name HE AnyRead (Latin brand)")
-    eq(Strings["version"], "גרסה 0.0.2", "version HE 0.0.2")
-    Strings.hebrew = wasHebrew
+    eq(Strings["version"].format("0.0.2"), "גרסה 0.0.2", "version HE 0.0.2")
+    selectTestLanguage(wasHebrew)
     check(manifest.contains("package=\"com.sudopydev.anyread\""),
         "package unchanged com.sudopydev.anyread")
     check(manifest.contains("android:label=\"@string/app_name\""),
@@ -1081,7 +1079,7 @@ fun main() {
         mainSrc.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
         "all tv() labels autofill/save hardened")
     check(editorSrc.contains("leakedNow") &&
-        editorSrc.contains("putBoolean(\"brandNew\", isBrandNew)"),
+        editorSrc.contains("putBoolean(\"brandNew\", doc.isBrandNew)"),
         "snapshot never poisons restore with leaked chrome")
     check(mainSrc.contains("leakedRestore") &&
         mainSrc.contains("restoredBrandNew = brandNew"),
@@ -1154,8 +1152,7 @@ fun main() {
         "settings change queues current-doc conversion")
     check(mainSrc.contains("prefs.getString(\"encoding\""),
         "encoding choice persisted")
-    check(Strings.parityOk(), "HE/EN parity after encoding strings")
-
+    check(stringResourceParity(), "HE/EN parity after encoding strings")
 
     // ---- save verify by content, stale provider SIZE ----
     // Screenshot repro: new Untitled "hello this is co" (16 bytes),
@@ -1373,7 +1370,6 @@ fun main() {
     check(mainSrc.contains("Alpha safeguard"),
         "top bar alpha safeguard wired")
 
-
     // ---- crash guard discoverable (user: don't see it) ----
     eq(CrashReport.reportCount(""), 0, "crash count empty")
     eq(CrashReport.reportCount("  "), 0, "crash count blank")
@@ -1383,20 +1379,20 @@ fun main() {
     eq(CrashReport.reportCount(log),
         log.split("\n\n---\n\n").count { it.isNotBlank() },
         "crash count bounded log")
-    check(Strings.parityOk(), "HE/EN parity crash strings")
+    check(stringResourceParity(), "HE/EN parity crash strings")
     val hebrewBeforeCrash = Strings.hebrew
-    Strings.hebrew = false
+    selectTestLanguage(false)
     eq(Strings["noCrashes"], "No crashes recorded", "status EN exact")
     eq(Strings["crashGuardOn"], "Crash guard is on", "guard on EN")
     check(Strings["crashCountMany"].format(3) == "3 crashes recorded",
         "count status EN")
-    Strings.hebrew = true
+    selectTestLanguage(true)
     check(Strings["crashGuardOn"].isNotBlank() &&
         Strings["noCrashes"].isNotBlank() &&
         Strings["crashContains"].isNotBlank(), "crash strings HE present")
     check(Strings["crashCountMany"].format(3).contains("3"),
         "count status HE")
-    Strings.hebrew = hebrewBeforeCrash
+    selectTestLanguage(hebrewBeforeCrash)
     check(homeSrc.contains("fun crashRow()") &&
         homeSrc.contains("\"shield\"") &&
         homeSrc.contains("reportCount(crashLog())"),
@@ -1418,7 +1414,6 @@ fun main() {
         "real crash actions wired (no example report)")
     check(surfaceSrc.contains("\"shield\" to \"M12 1L3 5v6"),
         "shield icon material path")
-
 
     // ---- unclean shutdown + PDF native serialization ----
     val crumb = CrashReport.Breadcrumb("0.0.1", "pdf", "pdf render",
@@ -1479,7 +1474,7 @@ fun main() {
     check(queueSrc.contains("crumb(action, detail)\n                val result") &&
         pdfSrc.contains("breadcrumb(\"pdf\", \"open pdf\""),
         "breadcrumbs before native pdf ops")
-    check(Strings.parityOk(), "HE/EN parity closed strings")
+    check(stringResourceParity(), "HE/EN parity closed strings")
 
     // ---- 4 source-review bugs (b19656c) ----
     // 1) Queued save must start after finish; failure drops queue
@@ -1563,12 +1558,7 @@ fun main() {
     val draftText = "שלום hello 😀"
     eq(DraftTransport.decode(DraftTransport.encode(draftText)), draftText,
         "draft transport roundtrip hebrew+emoji")
-    eq(DraftTransport.decodeCharsetFor(null), "UTF-8",
-        "legacy draft decodes UTF-8")
-    eq(DraftTransport.decodeCharsetFor("windows-1255"), "UTF-8",
-        "draft never decoded as file encoding")
-    eq(DraftTransport.decodeCharsetFor("UTF-16LE"), "UTF-8",
-        "draft never decoded as UTF-16")
+    eq(DraftTransport.TEXT_ENCODING, "UTF-8", "draft transport never uses the file encoding")
     // ...and saving that text in the chosen encoding still works
     eq(String(StrictEncode.encode("שלום", "windows-1255", false),
         java.nio.charset.Charset.forName("windows-1255")), "שלום",
@@ -1623,23 +1613,20 @@ fun main() {
     check(editorSrc.contains("abandonStale()") &&
         editorSrc.contains("isCurrent(token)"),
         "save watchdog + stale completion guard")
-    check(editorSrc.contains("bytesCharset") &&
-        editorSrc.contains("putString(\"textEncoding\""),
-        "editor transport charset + draft tag")
+    check(editorSrc.contains("bytesCharset") && !editorSrc.contains("textEncoding"),
+        "editor transports drafts without a redundant charset tag")
     check(mainSrc.contains("DraftTransport.encode(text)") &&
-        mainSrc.contains("decodeCharsetFor") &&
         mainSrc.contains("bytesCharset = DraftTransport.TEXT_ENCODING"),
         "restore+shared text UTF-8 transport")
     check(mainSrc.contains("if (eof) null else pending"),
         "EOF first part passes no pending")
 
-
     // ---- no example report; timed-out write race;
     //      >4M reorder; Settings Support section ----
     // Example/sample crash report completely gone (user).
     check(!crashSrc.contains("sampleReport") &&
-        !stringsSrc.contains("previewSample") &&
-        !stringsSrc.contains("copySample") &&
+        !stringsSrc.contains("copy_preview_sample") &&
+        !stringsSrc.contains("copy_copy_sample") &&
         !mainSrc.contains("sampleActions"),
         "example crash report removed everywhere")
     check(mainSrc.contains("crashGuardOn") &&
@@ -1791,23 +1778,23 @@ fun main() {
     eq(SupportLinks.ISSUE_CHOOSER,
         "https://github.com/sudo-py-dev/anyread/issues/new/choose",
         "feedback issue chooser link")
-    check(Strings.parityOk(), "HE/EN parity support strings")
+    check(stringResourceParity(), "HE/EN parity support strings")
     val hebrewBeforeSupport = Strings.hebrew
-    Strings.hebrew = false
+    selectTestLanguage(false)
     eq(Strings["whatsNew"], "What's new", "whatsNew EN")
     eq(Strings["support"], "Support", "support EN")
     check(Strings["changelogBody"].contains("0.0.2") &&
         Strings["legalBody"].contains("MIT") &&
         Strings["helpBody"].contains("Crash reports"),
         "support page bodies EN")
-    Strings.hebrew = true
+    selectTestLanguage(true)
     check(Strings["whatsNew"].isNotBlank() &&
         Strings["helpCenter"].isNotBlank() &&
         Strings["sendFeedback"].isNotBlank() &&
         Strings["legal"].isNotBlank() &&
         Strings["changelogBody"].contains("0.0.2"),
         "support strings HE present")
-    Strings.hebrew = hebrewBeforeSupport
+    selectTestLanguage(hebrewBeforeSupport)
     check(surfaceSrc.contains("\"external\" to \"M9 5v2h6.59") &&
         surfaceSrc.contains("\"external\")) scaleX = -1f"),
         "external arrow icon + RTL mirror")
