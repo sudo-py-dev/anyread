@@ -64,6 +64,54 @@ jobs:
           echo "$permissions"
           ! grep -q "uses-permission" <<< "$permissions"
 
+  installable-preview-apk:
+    if: github.event_name == 'pull_request'
+    needs: test-and-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/android-tools
+
+      # This isolated CI APK can sit beside the release package. Keep the
+      # implementation classes under their original namespace.
+      - name: Set the preview application ID
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          manifest = Path("AndroidManifest.xml")
+          text = manifest.read_text()
+          old_package = 'package="com.sudopydev.anyread"'
+          old_activity = 'android:name=".MainActivity"'
+          assert text.count(old_package) == 1
+          assert text.count(old_activity) == 1
+          text = text.replace(old_package, 'package="com.sudopydev.anyread.preview"')
+          text = text.replace(old_activity, 'android:name="com.sudopydev.anyread.MainActivity"')
+          manifest.write_text(text)
+          PY
+
+      - name: Build the preview APK with a temporary CI key
+        run: KEY_DIR="$RUNNER_TEMP/throwaway-key" ./build.sh
+
+      - name: Verify the preview package
+        run: |
+          apk=out/AnyRead-v*.apk
+          badging="$($ANDROID_HOME/build-tools/35.0.0/aapt2 dump badging $apk)"
+          grep -q "^package: name='com.sudopydev.anyread.preview' .*versionName='0.0.2'" <<< "$badging"
+          grep -q "^launchable-activity: name='com.sudopydev.anyread.MainActivity'" <<< "$badging"
+          ! grep -q 'uses-permission' <<< "$badging"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: AnyRead-preview-${{ github.event.pull_request.number }}
+          path: out/AnyRead-v*.apk
+          if-no-files-found: error
+          retention-days: 7
+
   screen-pictures:
     if: github.event_name == 'workflow_dispatch' && inputs.screen_pictures
     needs: test-and-build
