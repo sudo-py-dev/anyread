@@ -30,6 +30,7 @@ fun main() {
     selectTestLanguage(false)
     fileOpenTests()
     localizationTests()
+    privacyTests()
     // The app's own sources, for the checks that guard how it is written.
     val mainSrc = moduleSource("MainActivity")
     val homeSrc = moduleSource("Home")
