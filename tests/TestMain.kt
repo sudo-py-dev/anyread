@@ -31,6 +31,8 @@ fun main() {
     fileOpenTests()
     localizationTests()
     privacyTests()
+    val longSources = allSources().filter { source -> source.useLines { it.count() } >= 200 }
+    check(longSources.isEmpty(), "production Kotlin modules stay under 200 lines: ${longSources.map { it.name }}")
     // The app's own sources, for the checks that guard how it is written.
     val mainSrc = moduleSource("MainActivity")
     val homeSrc = moduleSource("Home")
@@ -1077,7 +1079,7 @@ fun main() {
         mainSrc.contains("IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS"),
         "all tv() labels autofill/save hardened")
     check(editorSrc.contains("leakedNow") &&
-        editorSrc.contains("putBoolean(\"brandNew\", isBrandNew)"),
+        editorSrc.contains("putBoolean(\"brandNew\", doc.isBrandNew)"),
         "snapshot never poisons restore with leaked chrome")
     check(mainSrc.contains("leakedRestore") &&
         mainSrc.contains("restoredBrandNew = brandNew"),

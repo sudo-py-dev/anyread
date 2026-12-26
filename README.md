@@ -143,9 +143,9 @@ and `kotlinc`:
 ```
 
 GitHub CI checks Kotlin style, Android lint, the JVM tests and APK build.
-It also captures actual app screens on Android emulators in eight
-configurations. Download the `screens-*` artifacts from a CI run to
-inspect them. The run does not publish an APK.
+To capture actual app screens in eight emulator configurations, run the CI
+workflow manually with `screen_pictures` enabled. Download the `screens-*`
+artifacts to inspect them. Neither CI mode publishes an APK.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is organized and
 [docs/decisions/](docs/decisions/) for the reasoning behind the major

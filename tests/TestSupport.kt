@@ -16,6 +16,8 @@ private val SPLIT_SOURCES = mapOf(
     "Detect" to listOf("Detect", "FileMagic", "FileMime", "CharsetSniff"),
     "Markdown" to listOf("Markdown", "MarkdownInline"),
     "HtmlSafe" to listOf("HtmlSafe", "HtmlElements"),
+    "PdfPagesView" to listOf("PdfPagesView", "PdfPageInput", "PdfPageMotion", "PdfPagePainter", "PdfPageRequests"),
+    "SheetView" to listOf("SheetView", "SheetGeometry", "SheetMotion", "SheetInput", "SheetPainter", "SheetText"),
     "SheetFormat" to listOf("SheetFormat", "SheetFormatPattern"),
     "GroupedList" to listOf("GroupedList", "ChoiceCard"),
     "EditorArea" to listOf("EditorArea", "EditorAreaLayout"),
