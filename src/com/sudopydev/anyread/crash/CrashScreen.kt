@@ -170,9 +170,9 @@ fun MainActivity.showCrashReport(fromCrash: Boolean,
             showCrashReport(false, backToSettings = backToSettings)
         }
     }
-    val top = makeTopBar(Strings["crashReports"], null,
-        { if (backToSettings) showSettings() else showHome() },
-        emptyList())
+    val top = makeSubpageTopBar(Strings["crashReports"]) {
+        if (backToSettings) showSettings() else showHome()
+    }
     setScreen("crash", scrollable(readingColumn(col),
         bottomPad = dp(Tokens.Space.xxxl)), top, null)
     stateProvider = { Bundle().apply { putString("screen", "home") } }

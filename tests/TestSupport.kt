@@ -12,7 +12,11 @@ private val SOURCES: Map<String, java.io.File> =
 fun allSources(): Collection<java.io.File> = SOURCES.values
 
 private val SPLIT_SOURCES = mapOf(
-    "Home" to listOf("Home", "HomeChrome", "RecentAccess"),
+    "Home" to listOf("Home", "HomeChrome", "RecentFileRow", "RecentAccess"),
+    "Detect" to listOf("Detect", "FileMagic", "FileMime", "CharsetSniff"),
+    "Markdown" to listOf("Markdown", "MarkdownInline"),
+    "HtmlSafe" to listOf("HtmlSafe", "HtmlElements"),
+    "SheetFormat" to listOf("SheetFormat", "SheetFormatPattern"),
     "GroupedList" to listOf("GroupedList", "ChoiceCard"),
     "EditorArea" to listOf("EditorArea", "EditorAreaLayout"),
     "Preview" to listOf("Preview", "WebPreview"),
