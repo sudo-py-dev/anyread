@@ -8,6 +8,7 @@ indent_style = space
 insert_final_newline = true
 trim_trailing_whitespace = true
 ktlint_code_style = intellij_idea
+ij_kotlin_imports_layout = *,java.**,javax.**,kotlin.**,^
 
 # The original JVM audit checks contain verbatim Kotlin snippets, so keep
 # wrapping and brace-style rules out of the initial formatter rollout.

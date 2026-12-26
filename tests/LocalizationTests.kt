@@ -1,8 +1,8 @@
 package com.sudopydev.anyread
 
+import org.w3c.dom.Element
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
-import org.w3c.dom.Element
 
 private fun androidStrings(folder: String): List<Element> {
     val file = File("res/$folder/strings.xml")
