@@ -103,8 +103,8 @@ fun MainActivity.showLanguage() {
     val col = pageColumn(Tokens.Space.block)
     col.addView(choiceCard(listOf(
         "system" to Strings["system"],
-        "en" to "English",
-        "he" to "עברית"), langMode) { langMode = it; rebuild() })
+        "en" to Strings["english"],
+        "he" to Strings["hebrew"]), langMode) { langMode = it; rebuild() })
     showPage("language", col,
         makeSubpageTopBar(Strings["language"]) { showSettings() })
 }

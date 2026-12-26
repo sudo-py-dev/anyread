@@ -31,8 +31,8 @@ fun MainActivity.showSettings() {
         }) { showAppearance() }
         hairline()
         navRow(Strings["language"], when (langMode) {
-            "en" -> "English"
-            "he" -> "עברית"
+            "en" -> Strings["english"]
+            "he" -> Strings["hebrew"]
             else -> Strings["system"]
         }) { showLanguage() }
         hairline()
@@ -57,7 +57,7 @@ fun MainActivity.showSettings() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(Tokens.Space.sm), 0, dp(Tokens.Space.sm))
         }
-        fontRow.addView(tv("A", Tokens.Type.small, pal.text2))
+        fontRow.addView(tv(Strings["fontSample"], Tokens.Type.small, pal.text2))
         fontRow.addView(space(dp(Tokens.Space.xl), 1))
         val slider = android.widget.SeekBar(act).apply {
             layoutDirection = uiLayoutDirection()
@@ -76,7 +76,7 @@ fun MainActivity.showSettings() {
         }
         fontRow.addView(slider, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         fontRow.addView(space(dp(Tokens.Space.xl), 1))
-        fontRow.addView(tv("A", Tokens.Type.display, pal.text, bold = true))
+        fontRow.addView(tv(Strings["fontSample"], Tokens.Type.display, pal.text, bold = true))
         add(fontRow)
         hairline()
         toggleRow(Strings["defaultWrap"], wrapDefault) { wrapDefault = it }
@@ -119,7 +119,7 @@ fun MainActivity.showSettings() {
         gravity = Gravity.CENTER).apply {
         setPadding(0, dp(Tokens.Space.xxl), 0, 0)
     })
-    footer.addView(tv(bidi(appVersionName() + " (" + appVersionCode() + ")"),
+    footer.addView(tv(bidi(Strings["version"].format(appVersionName() + " (" + appVersionCode() + ")")),
         Tokens.Type.label, pal.text2, gravity = Gravity.CENTER).apply {
         setPadding(0, dp(Tokens.Space.md), 0, 0)
         layoutDirection = View.LAYOUT_DIRECTION_LTR

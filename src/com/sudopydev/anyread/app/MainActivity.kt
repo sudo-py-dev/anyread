@@ -134,7 +134,7 @@ class MainActivity : Activity() {
         return l == "he" || l == "iw"
     }
     fun applyLanguage() {
-        Strings.hebrew = SettingsLogic.hebrewFor(langMode, systemHebrew())
+        installAndroidStrings(this, SettingsLogic.hebrewFor(langMode, systemHebrew()))
     }
     var fontSizeSp: Float
         get() = cacheFont ?: EditorGuard.clampFontSp(

@@ -5,15 +5,17 @@ import java.nio.charset.Charset
 /** Pure-JVM file type detection: metadata (MIME, name) + magic bytes + content sniffing. */
 object Detect {
 
-    enum class Kind(val label: String, val editable: Boolean) {
-        TEXT("Text", true), MARKDOWN("Markdown", true), HTML("HTML", true),
-        SVG("SVG", true), JSON("JSON", true),
-        XML("XML", true), CSV("CSV", true), CODE("Code", true), LOG("Log", true),
-        PDF("PDF", false), DOCX("Word", false), XLSX("Excel", false),
-        PPTX("PowerPoint", false), ODT("ODT", false), ODS("ODS", false),
-        ODP("ODP", false), RTF("RTF", false),
-        LEGACY_DOC("Word (legacy)", false), LEGACY_XLS("Excel (legacy)", false),
-        LEGACY_PPT("PowerPoint (legacy)", false), UNKNOWN("File", false)
+    enum class Kind(val nameKey: String, val editable: Boolean) {
+        TEXT("fileKindText", true), MARKDOWN("fileKindMarkdown", true), HTML("fileKindHtml", true),
+        SVG("fileKindSvg", true), JSON("fileKindJson", true),
+        XML("fileKindXml", true), CSV("fileKindCsv", true), CODE("fileKindCode", true), LOG("fileKindLog", true),
+        PDF("fileKindPdf", false), DOCX("fileKindDocx", false), XLSX("fileKindXlsx", false),
+        PPTX("fileKindPptx", false), ODT("fileKindOdt", false), ODS("fileKindOds", false),
+        ODP("fileKindOdp", false), RTF("fileKindRtf", false),
+        LEGACY_DOC("fileKindLegacyDoc", false), LEGACY_XLS("fileKindLegacyXls", false),
+        LEGACY_PPT("fileKindLegacyPpt", false), UNKNOWN("fileKindUnknown", false);
+
+        val label: String get() = Strings[nameKey]
     }
 
     data class Result(val kind: Kind, val charset: String, val bom: Boolean, val via: String,
