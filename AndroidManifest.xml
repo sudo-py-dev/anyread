@@ -16,10 +16,11 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/AppTheme"
         android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:usesCleartextTraffic="false"
         android:supportsRtl="true"
-        android:hardwareAccelerated="true"
-        android:requestLegacyExternalStorage="false">
+        android:hardwareAccelerated="true">
 
         <activity
             android:name=".MainActivity"
