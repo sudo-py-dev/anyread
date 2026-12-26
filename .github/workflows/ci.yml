@@ -42,6 +42,12 @@ jobs:
       - name: Build the APK
         run: KEY_DIR="$RUNNER_TEMP/throwaway-key" ./build.sh
 
+      - name: Check that the launcher activity is instantiable
+        run: |
+          launcher="$("$JAVA_HOME/bin/javap" -classpath build/classes com.sudopydev.anyread.MainActivity)"
+          grep -Fx 'public final class com.sudopydev.anyread.MainActivity extends android.app.Activity {' <<< "$launcher"
+          grep -Fx '  public com.sudopydev.anyread.MainActivity();' <<< "$launcher"
+
       - name: Android lint
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/lint" --exitcode --quiet --classpath build/classes .
