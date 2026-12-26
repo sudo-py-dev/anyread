@@ -15,7 +15,9 @@ LOGIC=(crash/Crash crash/SupportLinks
        files/PlaceholderGuard files/EncodingChoice files/UriPolicy files/TextSample
        files/Fingerprint files/DirtyTracker files/SaveGate files/WriteVerify
        files/DocumentEncoding files/DocumentLimits
-       office/Office office/OfficeLogic
+       office/Office office/OfficeArchive office/OfficeXml office/OfficeLogic
+       office/ReadWord office/ReadWorkbook office/ReadSlides office/ReadOpenDocument
+       office/ReadRtf office/ReadBinaryOffice
        office/SheetFormat office/SheetLayout office/SheetLook
        pdf/PdfFind pdf/PdfLayout pdf/PdfLogic
        ui/Strings ui/Tokens ui/Palette)
